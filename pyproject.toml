@@ -1,0 +1,33 @@
+[project]
+name = "releasepilot"
+version = "1.2.0"
+description = "Evidence-driven release verification and approved local recovery"
+readme = "README.md"
+license = "MIT"
+keywords = ["release-verification", "qa-automation", "langgraph", "mcp", "playwright", "human-in-the-loop", "sre"]
+classifiers = [
+  "Development Status :: 4 - Beta",
+  "Intended Audience :: Developers",
+  "Programming Language :: Python :: 3.11",
+  "Topic :: Software Development :: Quality Assurance",
+  "Topic :: Software Development :: Testing",
+]
+requires-python = ">=3.11,<3.12"
+dependencies = [
+ "fastapi>=0.115,<1", "uvicorn>=0.33,<1", "pydantic>=2.10,<3",
+ "langgraph>=1.0,<2", "langgraph-checkpoint-sqlite>=3,<4",
+ "langchain-mcp-adapters>=0.2,<0.3", "mcp>=1.25,<2",
+ "langchain-google-genai>=4,<5", "langchain-groq>=1,<2",
+ "httpx>=0.28,<1", "python-dotenv>=1,<2","filelock>=3.18,<4"
+]
+[project.scripts]
+releasepilot = "releasepilot.cli:main"
+[build-system]
+requires = ["hatchling>=1.27,<2"]
+build-backend = "hatchling.build"
+[tool.hatch.build.targets.wheel]
+packages = ["releasepilot"]
+[dependency-groups]
+dev = ["pytest>=8,<10"]
+[tool.pytest.ini_options]
+testpaths = ["tests"]
