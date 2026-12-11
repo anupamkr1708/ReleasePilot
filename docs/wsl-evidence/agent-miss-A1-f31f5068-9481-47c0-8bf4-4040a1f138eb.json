@@ -1,0 +1,188 @@
+{
+  "run": "f31f5068-9481-47c0-8bf4-4040a1f138eb",
+  "scenario": "standard",
+  "variant": "default",
+  "mode": "agent",
+  "origin": "live",
+  "case": null,
+  "started": "2026-12-05T06:06:48.307300+00:00",
+  "release": "c7a7b4f9bba46f45de8dadcb4dffcd7bb06ac05be2157a4d9b88572e914189ee",
+  "qa": {
+    "classification": "inconclusive",
+    "reason": "model_call_limit",
+    "observed": {
+      "customer": "standard",
+      "quote_id": "077cdd14f6554742aac752c01576ff6e",
+      "displayed": 100,
+      "http": 200,
+      "api": null,
+      "source": null,
+      "network_status": null,
+      "console_errors": 0
+    },
+    "expected_inr": 100,
+    "steps": [
+      {
+        "tool": "browser_navigate",
+        "outcome": "ok"
+      },
+      {
+        "tool": "browser_select_option",
+        "outcome": "ok"
+      },
+      {
+        "tool": "browser_click",
+        "outcome": "ok"
+      },
+      {
+        "tool": "browser_snapshot",
+        "outcome": "ok"
+      }
+    ],
+    "model_calls": [
+      {
+        "provider": "gemini",
+        "model": "gemini-3.5-flash-lite",
+        "outcome": "selected",
+        "tokens": 324,
+        "action": {
+          "kind": "select",
+          "ref": "e6",
+          "value": "standard"
+        }
+      },
+      {
+        "provider": "gemini",
+        "model": "gemini-3.5-flash-lite",
+        "outcome": "GoogleAPIError",
+        "tokens": null
+      },
+      {
+        "provider": "groq",
+        "model": "openai/gpt-oss-120b",
+        "outcome": "selected",
+        "tokens": 710,
+        "action": {
+          "kind": "click",
+          "ref": "e7"
+        }
+      },
+      {
+        "provider": "groq",
+        "model": "openai/gpt-oss-120b",
+        "outcome": "selected",
+        "tokens": 699,
+        "action": {
+          "kind": "inspect"
+        }
+      }
+    ],
+    "choices": [
+      {
+        "kind": "select",
+        "ref": "e6",
+        "value": "standard"
+      },
+      {
+        "kind": "click",
+        "ref": "e7"
+      },
+      {
+        "kind": "inspect"
+      }
+    ],
+    "views": [
+      {
+        "controls": {
+          "e6": {
+            "role": "combobox",
+            "label": "Customer type",
+            "disabled": false
+          },
+          "e7": {
+            "role": "button",
+            "label": "Request quote",
+            "disabled": false
+          }
+        },
+        "selected": null,
+        "receipt": {
+          "console_errors": 0
+        }
+      },
+      {
+        "controls": {
+          "e6": {
+            "role": "combobox",
+            "label": "Customer type",
+            "disabled": false
+          },
+          "e7": {
+            "role": "button",
+            "label": "Request quote",
+            "disabled": false
+          }
+        },
+        "selected": "standard",
+        "receipt": {
+          "console_errors": 0
+        }
+      },
+      {
+        "controls": {
+          "e6": {
+            "role": "combobox",
+            "label": "Customer type",
+            "disabled": false
+          },
+          "e7": {
+            "role": "button",
+            "label": "Request quote",
+            "disabled": false
+          }
+        },
+        "selected": "standard",
+        "receipt": {
+          "customer": "standard",
+          "quote_id": "077cdd14f6554742aac752c01576ff6e",
+          "displayed": 100,
+          "http": 200,
+          "console_errors": 0
+        }
+      },
+      {
+        "controls": {
+          "e6": {
+            "role": "combobox",
+            "label": "Customer type",
+            "disabled": false
+          },
+          "e7": {
+            "role": "button",
+            "label": "Request quote",
+            "disabled": false
+          }
+        },
+        "selected": "standard",
+        "receipt": {
+          "customer": "standard",
+          "quote_id": "077cdd14f6554742aac752c01576ff6e",
+          "displayed": 100,
+          "http": 200,
+          "console_errors": 0
+        }
+      }
+    ],
+    "elapsed_s": 21.328
+  },
+  "incident": null,
+  "approval": "not_requested",
+  "recovery": "not_requested",
+  "thread_id": "f31f5068-9481-47c0-8bf4-4040a1f138eb",
+  "contract_version": "quotes.v1",
+  "updated": "2026-12-05T06:07:12.723849+00:00",
+  "model_origin": "hosted",
+  "publication": {
+    "status": "disabled"
+  }
+}

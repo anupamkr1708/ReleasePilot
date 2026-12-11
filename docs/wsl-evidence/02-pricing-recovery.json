@@ -1,0 +1,353 @@
+{
+  "run": "4699898d-846f-46cb-a0dc-3797dd679f26",
+  "scenario": "member",
+  "variant": "default",
+  "mode": "baseline",
+  "origin": "live",
+  "case": null,
+  "started": "2026-12-05T05:35:11.511998+00:00",
+  "release": "c7a7b4f9bba46f45de8dadcb4dffcd7bb06ac05be2157a4d9b88572e914189ee",
+  "qa": {
+    "classification": "functional_regression",
+    "reason": "At least one observed INR amount differs from contract.",
+    "observed": {
+      "customer": "member",
+      "quote_id": "fbfce109edc54d7180844c36c326e232",
+      "displayed": 100,
+      "http": 200,
+      "api": {
+        "id": "fbfce109edc54d7180844c36c326e232",
+        "customer": "member",
+        "amount": 90,
+        "currency": "INR"
+      },
+      "source": "correlated_get",
+      "network_status": 200,
+      "console_errors": 0
+    },
+    "expected_inr": 90,
+    "steps": [
+      {
+        "tool": "browser_navigate",
+        "outcome": "ok"
+      },
+      {
+        "tool": "browser_select_option",
+        "outcome": "ok"
+      },
+      {
+        "tool": "browser_click",
+        "outcome": "ok"
+      },
+      {
+        "tool": "browser_network_requests",
+        "outcome": "ok"
+      }
+    ],
+    "model_calls": [],
+    "choices": [
+      {
+        "kind": "select",
+        "ref": "e6",
+        "value": "member"
+      },
+      {
+        "kind": "click",
+        "ref": "e7"
+      },
+      {
+        "kind": "finished"
+      }
+    ],
+    "views": [
+      {
+        "controls": {
+          "e6": {
+            "role": "combobox",
+            "label": "Customer type",
+            "disabled": false
+          },
+          "e7": {
+            "role": "button",
+            "label": "Request quote",
+            "disabled": false
+          }
+        },
+        "selected": null,
+        "receipt": {
+          "console_errors": 0
+        }
+      },
+      {
+        "controls": {
+          "e6": {
+            "role": "combobox",
+            "label": "Customer type",
+            "disabled": false
+          },
+          "e7": {
+            "role": "button",
+            "label": "Request quote",
+            "disabled": false
+          }
+        },
+        "selected": "member",
+        "receipt": {
+          "console_errors": 0
+        }
+      },
+      {
+        "controls": {
+          "e6": {
+            "role": "combobox",
+            "label": "Customer type",
+            "disabled": false
+          },
+          "e7": {
+            "role": "button",
+            "label": "Request quote",
+            "disabled": false
+          }
+        },
+        "selected": "member",
+        "receipt": {
+          "customer": "member",
+          "quote_id": "fbfce109edc54d7180844c36c326e232",
+          "displayed": 100,
+          "http": 200,
+          "console_errors": 0
+        }
+      }
+    ],
+    "elapsed_s": 5.301
+  },
+  "incident": {
+    "run_id": "4699898d-846f-46cb-a0dc-3797dd679f26",
+    "scenario": "member",
+    "contract_version": "quotes.v1",
+    "target_release": "c7a7b4f9bba46f45de8dadcb4dffcd7bb06ac05be2157a4d9b88572e914189ee",
+    "classification": "functional_regression",
+    "expected_inr": 90,
+    "observed": {
+      "customer": "member",
+      "quote_id": "fbfce109edc54d7180844c36c326e232",
+      "displayed": 100,
+      "http": 200,
+      "api": {
+        "id": "fbfce109edc54d7180844c36c326e232",
+        "customer": "member",
+        "amount": 90,
+        "currency": "INR"
+      },
+      "source": "correlated_get",
+      "network_status": 200,
+      "console_errors": 0
+    },
+    "evidence_ids": [
+      "QA/receipt",
+      "QA/network",
+      "QA/quote",
+      "SRC/display",
+      "QA/served_display"
+    ]
+  },
+  "evidence": {
+    "OPS/health": {
+      "status": 200,
+      "ready": true
+    },
+    "QA/served_display": {
+      "sha256": "d2a2c4487cdcec148b7b3446b47eb400a483f9727e7a4b84b757f39a1d3e1efc"
+    },
+    "OPS/service": {
+      "id": "82b25688c887ae1ec58390d2070014f260073043c80f2382bbb95f5d24de5f9c",
+      "project": "releasepilot",
+      "service": "backend",
+      "state": "running",
+      "oom": false,
+      "exit_code": 0,
+      "finished": "2026-12-05T05:29:23.813113425Z",
+      "operator_stop": false
+    },
+    "OPS/logs": {
+      "requested_lines": 20,
+      "events": [
+        {
+          "event": "quote_created",
+          "id": "13f65dda9d9645389e5c10660933d724"
+        },
+        {
+          "event": "quote_created",
+          "id": "8c53cc5695864af5be8f4d3390fbe870"
+        },
+        {
+          "event": "quote_created",
+          "id": "4dda2ba2d10a4c528f32173b5d9a43ed"
+        },
+        {
+          "event": "quote_created",
+          "id": "fbfce109edc54d7180844c36c326e232"
+        }
+      ]
+    },
+    "SRC/display": {
+      "path": "target-app/frontend/price.js",
+      "sha256": "d2a2c4487cdcec148b7b3446b47eb400a483f9727e7a4b84b757f39a1d3e1efc",
+      "target_release": "c7a7b4f9bba46f45de8dadcb4dffcd7bb06ac05be2157a4d9b88572e914189ee",
+      "constant_line": 2,
+      "seed_matches": true
+    }
+  },
+  "diagnosis": {
+    "summary": "The display returns a constant at target-app/frontend/price.js line 2. The correlated API amount satisfies the contract.",
+    "evidence_ids": [
+      "QA/receipt",
+      "QA/network",
+      "QA/quote",
+      "SRC/display",
+      "QA/served_display"
+    ]
+  },
+  "proposal": {
+    "action": "apply_display",
+    "target_id": "c7a7b4f9bba46f45de8dadcb4dffcd7bb06ac05be2157a4d9b88572e914189ee",
+    "diff_sha256": "6713c1e5a1432747dfa198e8b45a08a2e15c77c706ce12f91ff0518695e76f11",
+    "origin": "live",
+    "run": "4699898d-846f-46cb-a0dc-3797dd679f26"
+  },
+  "approval": "approved",
+  "remediation": {
+    "result": "applied",
+    "ready": null
+  },
+  "verification": {
+    "classification": "pass",
+    "reason": "Visible and persisted INR amounts match the contract for this customer.",
+    "observed": {
+      "customer": "member",
+      "quote_id": "7ee2cbe029964acda59c0bf288a34f7a",
+      "displayed": 90,
+      "http": 200,
+      "api": {
+        "id": "7ee2cbe029964acda59c0bf288a34f7a",
+        "customer": "member",
+        "amount": 90,
+        "currency": "INR"
+      },
+      "source": "correlated_get",
+      "network_status": 200,
+      "console_errors": 0
+    },
+    "expected_inr": 90,
+    "steps": [
+      {
+        "tool": "browser_navigate",
+        "outcome": "ok"
+      },
+      {
+        "tool": "browser_select_option",
+        "outcome": "ok"
+      },
+      {
+        "tool": "browser_click",
+        "outcome": "ok"
+      },
+      {
+        "tool": "browser_network_requests",
+        "outcome": "ok"
+      }
+    ],
+    "model_calls": [],
+    "choices": [
+      {
+        "kind": "select",
+        "ref": "e6",
+        "value": "member"
+      },
+      {
+        "kind": "click",
+        "ref": "e7"
+      },
+      {
+        "kind": "finished"
+      }
+    ],
+    "views": [
+      {
+        "controls": {
+          "e6": {
+            "role": "combobox",
+            "label": "Customer type",
+            "disabled": false
+          },
+          "e7": {
+            "role": "button",
+            "label": "Request quote",
+            "disabled": false
+          }
+        },
+        "selected": null,
+        "receipt": {
+          "console_errors": 0
+        }
+      },
+      {
+        "controls": {
+          "e6": {
+            "role": "combobox",
+            "label": "Customer type",
+            "disabled": false
+          },
+          "e7": {
+            "role": "button",
+            "label": "Request quote",
+            "disabled": false
+          }
+        },
+        "selected": "member",
+        "receipt": {
+          "console_errors": 0
+        }
+      },
+      {
+        "controls": {
+          "e6": {
+            "role": "combobox",
+            "label": "Customer type",
+            "disabled": false
+          },
+          "e7": {
+            "role": "button",
+            "label": "Request quote",
+            "disabled": false
+          }
+        },
+        "selected": "member",
+        "receipt": {
+          "customer": "member",
+          "quote_id": "7ee2cbe029964acda59c0bf288a34f7a",
+          "displayed": 90,
+          "http": 200,
+          "console_errors": 0
+        }
+      }
+    ],
+    "elapsed_s": 5.838,
+    "target_release": "964df399983edd2f61bdd93281e43a7d92caa57ceefce5e478b40cda81865d2e"
+  },
+  "recovery": "succeeded",
+  "thread_id": "4699898d-846f-46cb-a0dc-3797dd679f26",
+  "contract_version": "quotes.v1",
+  "updated": "2026-12-05T05:36:08.310233+00:00",
+  "model_origin": null,
+  "action_record": {
+    "decision": "approved",
+    "decided_at": "2026-12-05T05:35:59.803238+00:00",
+    "expires": 1796450717.7338622,
+    "phase": "done",
+    "result": "applied"
+  },
+  "publication": {
+    "status": "disabled"
+  }
+}

@@ -1,0 +1,98 @@
+{
+  "suite": "seeded",
+  "manifest_version": 1,
+  "groups": {
+    "baseline": {
+      "matched": [
+        4,
+        4
+      ],
+      "business_accuracy": [
+        4,
+        4
+      ],
+      "planner_finished": null,
+      "inconclusive": [
+        0,
+        4
+      ],
+      "browser_or_provider_failures": [
+        0,
+        4
+      ],
+      "browser_steps": 16,
+      "model_calls": 0,
+      "elapsed_s": 20.154
+    }
+  },
+  "rows": [
+    {
+      "case": "A1",
+      "origin": "live",
+      "mode": "baseline",
+      "model_origin": null,
+      "run": "c97ea923-eef3-4992-a31b-995f1ca4aec5",
+      "expected": "pass",
+      "actual": "pass",
+      "correct": true,
+      "business_comparable": true,
+      "planner_finished": null,
+      "execution_failure": null,
+      "elapsed_s": 5.221,
+      "browser_steps": 4,
+      "model_calls": 0,
+      "tokens": 0
+    },
+    {
+      "case": "B1",
+      "origin": "live",
+      "mode": "baseline",
+      "model_origin": null,
+      "run": "7ce146bf-b384-4880-9632-40c95d3351dd",
+      "expected": "functional_regression",
+      "actual": "functional_regression",
+      "correct": true,
+      "business_comparable": true,
+      "planner_finished": null,
+      "execution_failure": null,
+      "elapsed_s": 4.964,
+      "browser_steps": 4,
+      "model_calls": 0,
+      "tokens": 0
+    },
+    {
+      "case": "V1",
+      "origin": "live",
+      "mode": "baseline",
+      "model_origin": null,
+      "run": "30f3e67a-237b-4803-bb45-63b694c37f45",
+      "expected": "pass",
+      "actual": "pass",
+      "correct": true,
+      "business_comparable": true,
+      "planner_finished": null,
+      "execution_failure": null,
+      "elapsed_s": 5.001,
+      "browser_steps": 4,
+      "model_calls": 0,
+      "tokens": 0
+    },
+    {
+      "case": "V2",
+      "origin": "live",
+      "mode": "baseline",
+      "model_origin": null,
+      "run": "46818d8c-1870-44cf-88a8-9a5541e6bf19",
+      "expected": "pass",
+      "actual": "pass",
+      "correct": true,
+      "business_comparable": true,
+      "planner_finished": null,
+      "execution_failure": null,
+      "elapsed_s": 4.968,
+      "browser_steps": 4,
+      "model_calls": 0,
+      "tokens": 0
+    }
+  ]
+}

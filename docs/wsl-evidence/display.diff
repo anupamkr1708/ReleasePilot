@@ -1,0 +1,7 @@
+--- a/target-app/frontend/price.js
++++ b/target-app/frontend/price.js
+@@ -1,3 +1,3 @@
+ export function displayAmount(quote) {
+-  return 100;
++  return quote.amount;
+ }

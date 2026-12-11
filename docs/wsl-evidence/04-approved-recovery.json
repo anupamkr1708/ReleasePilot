@@ -1,0 +1,345 @@
+{
+  "run": "530fc341-409f-45e3-9054-9369f7124838",
+  "scenario": "standard",
+  "variant": "default",
+  "mode": "baseline",
+  "origin": "live",
+  "case": null,
+  "started": "2026-12-05T05:36:32.798815+00:00",
+  "release": "c7a7b4f9bba46f45de8dadcb4dffcd7bb06ac05be2157a4d9b88572e914189ee",
+  "qa": {
+    "classification": "failed_request",
+    "reason": "Browser receipt and POST confirm a failed quote request.",
+    "observed": {
+      "customer": "standard",
+      "quote_id": null,
+      "displayed": null,
+      "http": 502,
+      "api": null,
+      "source": null,
+      "network_status": 502,
+      "console_errors": 1
+    },
+    "expected_inr": 100,
+    "steps": [
+      {
+        "tool": "browser_navigate",
+        "outcome": "ok"
+      },
+      {
+        "tool": "browser_select_option",
+        "outcome": "ok"
+      },
+      {
+        "tool": "browser_click",
+        "outcome": "ok"
+      },
+      {
+        "tool": "browser_network_requests",
+        "outcome": "ok"
+      }
+    ],
+    "model_calls": [],
+    "choices": [
+      {
+        "kind": "select",
+        "ref": "e6",
+        "value": "standard"
+      },
+      {
+        "kind": "click",
+        "ref": "e7"
+      },
+      {
+        "kind": "finished"
+      }
+    ],
+    "views": [
+      {
+        "controls": {
+          "e6": {
+            "role": "combobox",
+            "label": "Customer type",
+            "disabled": false
+          },
+          "e7": {
+            "role": "button",
+            "label": "Request quote",
+            "disabled": false
+          }
+        },
+        "selected": null,
+        "receipt": {
+          "console_errors": 0
+        }
+      },
+      {
+        "controls": {
+          "e6": {
+            "role": "combobox",
+            "label": "Customer type",
+            "disabled": false
+          },
+          "e7": {
+            "role": "button",
+            "label": "Request quote",
+            "disabled": false
+          }
+        },
+        "selected": "standard",
+        "receipt": {
+          "console_errors": 0
+        }
+      },
+      {
+        "controls": {
+          "e6": {
+            "role": "combobox",
+            "label": "Customer type",
+            "disabled": false
+          },
+          "e7": {
+            "role": "button",
+            "label": "Request quote",
+            "disabled": false
+          }
+        },
+        "selected": "standard",
+        "receipt": {
+          "customer": "standard",
+          "http": 502,
+          "console_errors": 1
+        }
+      }
+    ],
+    "elapsed_s": 10.158
+  },
+  "incident": {
+    "run_id": "530fc341-409f-45e3-9054-9369f7124838",
+    "scenario": "standard",
+    "contract_version": "quotes.v1",
+    "target_release": "c7a7b4f9bba46f45de8dadcb4dffcd7bb06ac05be2157a4d9b88572e914189ee",
+    "classification": "service_unavailable",
+    "expected_inr": 100,
+    "observed": {
+      "customer": "standard",
+      "quote_id": null,
+      "displayed": null,
+      "http": 502,
+      "api": null,
+      "source": null,
+      "network_status": 502,
+      "console_errors": 1
+    },
+    "evidence_ids": [
+      "QA/receipt",
+      "QA/network",
+      "OPS/service",
+      "OPS/health"
+    ]
+  },
+  "evidence": {
+    "OPS/health": {
+      "status": null,
+      "ready": false
+    },
+    "QA/served_display": {
+      "sha256": "d2a2c4487cdcec148b7b3446b47eb400a483f9727e7a4b84b757f39a1d3e1efc"
+    },
+    "OPS/service": {
+      "id": "82b25688c887ae1ec58390d2070014f260073043c80f2382bbb95f5d24de5f9c",
+      "project": "releasepilot",
+      "service": "backend",
+      "state": "exited",
+      "oom": false,
+      "exit_code": 143,
+      "finished": "2026-12-05T05:36:13.101583138Z",
+      "operator_stop": true
+    },
+    "OPS/logs": {
+      "requested_lines": 20,
+      "events": [
+        {
+          "event": "quote_created",
+          "id": "13f65dda9d9645389e5c10660933d724"
+        },
+        {
+          "event": "quote_created",
+          "id": "8c53cc5695864af5be8f4d3390fbe870"
+        },
+        {
+          "event": "quote_created",
+          "id": "4dda2ba2d10a4c528f32173b5d9a43ed"
+        },
+        {
+          "event": "quote_created",
+          "id": "fbfce109edc54d7180844c36c326e232"
+        },
+        {
+          "event": "quote_created",
+          "id": "7ee2cbe029964acda59c0bf288a34f7a"
+        }
+      ]
+    },
+    "SRC/display": {
+      "path": "target-app/frontend/price.js",
+      "sha256": "d2a2c4487cdcec148b7b3446b47eb400a483f9727e7a4b84b757f39a1d3e1efc",
+      "target_release": "c7a7b4f9bba46f45de8dadcb4dffcd7bb06ac05be2157a4d9b88572e914189ee",
+      "constant_line": 2,
+      "seed_matches": true
+    }
+  },
+  "diagnosis": {
+    "summary": "Backend exited; operator stop recorded for this exit.",
+    "evidence_ids": [
+      "QA/receipt",
+      "QA/network",
+      "OPS/service",
+      "OPS/health"
+    ]
+  },
+  "proposal": {
+    "action": "start_backend",
+    "target_id": "82b25688c887ae1ec58390d2070014f260073043c80f2382bbb95f5d24de5f9c",
+    "finished": "2026-12-05T05:36:13.101583138Z",
+    "project": "releasepilot",
+    "service": "backend",
+    "origin": "live",
+    "run": "530fc341-409f-45e3-9054-9369f7124838"
+  },
+  "approval": "approved",
+  "remediation": {
+    "result": "started",
+    "ready": true
+  },
+  "verification": {
+    "classification": "pass",
+    "reason": "Visible and persisted INR amounts match the contract for this customer.",
+    "observed": {
+      "customer": "standard",
+      "quote_id": "00bad98ab9dc46bda4d65752bf07cf59",
+      "displayed": 100,
+      "http": 200,
+      "api": {
+        "id": "00bad98ab9dc46bda4d65752bf07cf59",
+        "customer": "standard",
+        "amount": 100,
+        "currency": "INR"
+      },
+      "source": "correlated_get",
+      "network_status": 200,
+      "console_errors": 0
+    },
+    "expected_inr": 100,
+    "steps": [
+      {
+        "tool": "browser_navigate",
+        "outcome": "ok"
+      },
+      {
+        "tool": "browser_select_option",
+        "outcome": "ok"
+      },
+      {
+        "tool": "browser_click",
+        "outcome": "ok"
+      },
+      {
+        "tool": "browser_network_requests",
+        "outcome": "ok"
+      }
+    ],
+    "model_calls": [],
+    "choices": [
+      {
+        "kind": "select",
+        "ref": "e6",
+        "value": "standard"
+      },
+      {
+        "kind": "click",
+        "ref": "e7"
+      },
+      {
+        "kind": "finished"
+      }
+    ],
+    "views": [
+      {
+        "controls": {
+          "e6": {
+            "role": "combobox",
+            "label": "Customer type",
+            "disabled": false
+          },
+          "e7": {
+            "role": "button",
+            "label": "Request quote",
+            "disabled": false
+          }
+        },
+        "selected": null,
+        "receipt": {
+          "console_errors": 0
+        }
+      },
+      {
+        "controls": {
+          "e6": {
+            "role": "combobox",
+            "label": "Customer type",
+            "disabled": false
+          },
+          "e7": {
+            "role": "button",
+            "label": "Request quote",
+            "disabled": false
+          }
+        },
+        "selected": "standard",
+        "receipt": {
+          "console_errors": 0
+        }
+      },
+      {
+        "controls": {
+          "e6": {
+            "role": "combobox",
+            "label": "Customer type",
+            "disabled": false
+          },
+          "e7": {
+            "role": "button",
+            "label": "Request quote",
+            "disabled": false
+          }
+        },
+        "selected": "standard",
+        "receipt": {
+          "customer": "standard",
+          "quote_id": "00bad98ab9dc46bda4d65752bf07cf59",
+          "displayed": 100,
+          "http": 200,
+          "console_errors": 0
+        }
+      }
+    ],
+    "elapsed_s": 5.162,
+    "target_release": "c7a7b4f9bba46f45de8dadcb4dffcd7bb06ac05be2157a4d9b88572e914189ee"
+  },
+  "recovery": "succeeded",
+  "thread_id": "530fc341-409f-45e3-9054-9369f7124838",
+  "contract_version": "quotes.v1",
+  "updated": "2026-12-05T05:37:18.993342+00:00",
+  "model_origin": null,
+  "action_record": {
+    "decision": "approved",
+    "decided_at": "2026-12-05T05:37:08.319935+00:00",
+    "expires": 1796450807.9755478,
+    "phase": "done",
+    "result": "started"
+  },
+  "publication": {
+    "status": "disabled"
+  }
+}

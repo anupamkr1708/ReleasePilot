@@ -1,0 +1,191 @@
+{
+  "suite": "seeded",
+  "manifest_version": 1,
+  "groups": {
+    "baseline": {
+      "matched": [
+        4,
+        4
+      ],
+      "business_accuracy": [
+        4,
+        4
+      ],
+      "planner_finished": null,
+      "inconclusive": [
+        0,
+        4
+      ],
+      "browser_or_provider_failures": [
+        0,
+        4
+      ],
+      "browser_steps": 16,
+      "model_calls": 0,
+      "elapsed_s": 20.427
+    },
+    "agent": {
+      "matched": [
+        3,
+        4
+      ],
+      "business_accuracy": [
+        3,
+        4
+      ],
+      "planner_finished": [
+        3,
+        4
+      ],
+      "inconclusive": [
+        1,
+        4
+      ],
+      "browser_or_provider_failures": [
+        0,
+        4
+      ],
+      "browser_steps": 16,
+      "model_calls": 13,
+      "elapsed_s": 101.35
+    }
+  },
+  "rows": [
+    {
+      "case": "A1",
+      "origin": "live",
+      "mode": "baseline",
+      "model_origin": null,
+      "run": "2c35df31-a884-407d-be5e-f4a2b5aab2a3",
+      "expected": "pass",
+      "actual": "pass",
+      "correct": true,
+      "business_comparable": true,
+      "planner_finished": null,
+      "execution_failure": null,
+      "elapsed_s": 5.189,
+      "browser_steps": 4,
+      "model_calls": 0,
+      "tokens": 0
+    },
+    {
+      "case": "A1",
+      "origin": "live",
+      "mode": "agent",
+      "model_origin": "hosted",
+      "run": "f31f5068-9481-47c0-8bf4-4040a1f138eb",
+      "expected": "pass",
+      "actual": "inconclusive",
+      "correct": false,
+      "business_comparable": true,
+      "planner_finished": false,
+      "execution_failure": "model_call_limit",
+      "elapsed_s": 21.328,
+      "browser_steps": 4,
+      "model_calls": 4,
+      "tokens": null
+    },
+    {
+      "case": "B1",
+      "origin": "live",
+      "mode": "baseline",
+      "model_origin": null,
+      "run": "315bcdca-7b9f-4829-b6a3-a8bd653e55a9",
+      "expected": "functional_regression",
+      "actual": "functional_regression",
+      "correct": true,
+      "business_comparable": true,
+      "planner_finished": null,
+      "execution_failure": null,
+      "elapsed_s": 5.082,
+      "browser_steps": 4,
+      "model_calls": 0,
+      "tokens": 0
+    },
+    {
+      "case": "B1",
+      "origin": "live",
+      "mode": "agent",
+      "model_origin": "hosted",
+      "run": "12ecfd2c-6ca1-4b13-ab78-9bf08af05be8",
+      "expected": "functional_regression",
+      "actual": "functional_regression",
+      "correct": true,
+      "business_comparable": true,
+      "planner_finished": true,
+      "execution_failure": null,
+      "elapsed_s": 25.334,
+      "browser_steps": 4,
+      "model_calls": 3,
+      "tokens": 1066
+    },
+    {
+      "case": "V1",
+      "origin": "live",
+      "mode": "baseline",
+      "model_origin": null,
+      "run": "a9715c16-4751-4df1-838a-33443bfbb319",
+      "expected": "pass",
+      "actual": "pass",
+      "correct": true,
+      "business_comparable": true,
+      "planner_finished": null,
+      "execution_failure": null,
+      "elapsed_s": 4.869,
+      "browser_steps": 4,
+      "model_calls": 0,
+      "tokens": 0
+    },
+    {
+      "case": "V1",
+      "origin": "live",
+      "mode": "agent",
+      "model_origin": "hosted",
+      "run": "7f1e17d4-0a1f-42b4-8b43-9ea3b7074030",
+      "expected": "pass",
+      "actual": "pass",
+      "correct": true,
+      "business_comparable": true,
+      "planner_finished": true,
+      "execution_failure": null,
+      "elapsed_s": 26.668,
+      "browser_steps": 4,
+      "model_calls": 3,
+      "tokens": 1057
+    },
+    {
+      "case": "V2",
+      "origin": "live",
+      "mode": "baseline",
+      "model_origin": null,
+      "run": "994e063b-68d8-4540-9b1a-49d206576442",
+      "expected": "pass",
+      "actual": "pass",
+      "correct": true,
+      "business_comparable": true,
+      "planner_finished": null,
+      "execution_failure": null,
+      "elapsed_s": 5.287,
+      "browser_steps": 4,
+      "model_calls": 0,
+      "tokens": 0
+    },
+    {
+      "case": "V2",
+      "origin": "live",
+      "mode": "agent",
+      "model_origin": "hosted",
+      "run": "808af557-c4d0-4fc3-b170-bb5ebad32055",
+      "expected": "pass",
+      "actual": "pass",
+      "correct": true,
+      "business_comparable": true,
+      "planner_finished": true,
+      "execution_failure": null,
+      "elapsed_s": 28.02,
+      "browser_steps": 4,
+      "model_calls": 3,
+      "tokens": 1056
+    }
+  ]
+}
