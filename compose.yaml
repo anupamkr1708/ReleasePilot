@@ -1,0 +1,30 @@
+name: releasepilot
+services:
+  backend:
+    build: ./target-app/backend
+    init: true
+    restart: "no"
+    mem_limit: 192m
+    cpus: 1
+    volumes:
+      - quotes:/data
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=2)"]
+      interval: 5s
+      timeout: 3s
+      retries: 8
+    logging: &logs
+      options: {max-size: "2m", max-file: "2"}
+  frontend:
+    image: nginx:1.28-alpine
+    ports: ["127.0.0.1:8765:8080"]
+    volumes:
+      - ./target-app/frontend:/usr/share/nginx/html:ro
+      - ./target-app/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on:
+      backend: {condition: service_healthy}
+    mem_limit: 64m
+    cpus: 0.5
+    logging: *logs
+volumes:
+  quotes:
