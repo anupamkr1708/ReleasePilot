@@ -1,0 +1,114 @@
+{
+  "description": "Synthetic I/O for offline regression tests. UUIDs and engine identities are fabricated.",
+  "cases": {
+    "clean": {
+      "amount": 100,
+      "display": 100
+    },
+    "bug": {
+      "amount": 90,
+      "display": 100
+    },
+    "fixed": {
+      "amount": 90,
+      "display": 90
+    },
+    "offline": {
+      "browser_error": true
+    },
+    "stopped": {
+      "http": 502,
+      "state": "exited",
+      "operator_stop": true
+    },
+    "oom": {
+      "http": 502,
+      "state": "exited",
+      "oom": true
+    },
+    "unknown_exit": {
+      "http": 502,
+      "state": "exited"
+    },
+    "failed": {
+      "http": 503,
+      "state": "running"
+    },
+    "wrong": {
+      "amount": 100,
+      "display": 100,
+      "force_customer": "standard"
+    },
+    "fallback": {
+      "amount": 100,
+      "display": 100,
+      "gemini_error": true
+    },
+    "no_model": {
+      "amount": 100,
+      "display": 100,
+      "gemini_error": true,
+      "groq_error": true
+    },
+    "stopped_verify_timeout": {
+      "http": 502,
+      "state": "exited",
+      "operator_stop": true,
+      "verify_sequence": [
+        "offline",
+        "clean"
+      ]
+    },
+    "stopped_verify_regression": {
+      "http": 502,
+      "state": "exited",
+      "operator_stop": true,
+      "verify_sequence": [
+        "bug"
+      ]
+    },
+    "stopped_lost_reply": {
+      "http": 502,
+      "state": "exited",
+      "operator_stop": true,
+      "engine_reply_lost": true,
+      "verify_sequence": [
+        "clean"
+      ]
+    },
+    "stopped_target_changed": {
+      "http": 502,
+      "state": "exited",
+      "operator_stop": true,
+      "target_changed": true,
+      "verify_sequence": [
+        "failed"
+      ]
+    },
+    "lost_reply": {
+      "amount": 100,
+      "display": 100,
+      "lose_reply": true
+    },
+    "lost_commit": {
+      "amount": 100,
+      "display": 100,
+      "lose_commit": true
+    },
+    "receipt_missing": {
+      "amount": 100,
+      "display": 100,
+      "receipt_missing": true
+    },
+    "outcome_unknown": {
+      "amount": 100,
+      "display": 100,
+      "outcome_unknown": true
+    },
+    "misclick": {
+      "amount": 100,
+      "display": 100,
+      "misclick_once": true
+    }
+  }
+}

@@ -1,0 +1,17 @@
+### Page
+- Page URL: http://127.0.0.1:8765/
+- Page Title: Quote desk
+### Snapshot
+```yaml
+- main [ref=e2]:
+  - heading "Quote desk" [level=1] [ref=e3]
+  - generic [ref=e4]:
+    - generic [ref=e5]: Customer type
+    - combobox "Customer type" [ref=e6]:
+      - option "Choose customer" [disabled]
+      - option "Standard"
+      - option "Member" [selected]
+    - button "Request quote" [ref=e7] [cursor=pointer]
+  - region "Quote result" [ref=e8]:
+    - heading "Quote 0e0a5815b7d8408d8b4f9621cecefa46 | member | INR 100 | HTTP 200" [level=2] [ref=e10]
+```
