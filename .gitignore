@@ -1,0 +1,44 @@
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+build/
+dist/
+
+# Node
+node_modules/
+
+# Secrets and local configuration
+.env
+.env.*
+!.env.example
+
+# ReleasePilot runtime state, databases and browser scratch output
+.rp/
+.playwright-mcp/
+*.sqlite
+*.sqlite-*
+*.sqlite3
+*.db
+
+# Operator-supplied evaluation manifests and local measurements
+eval/operator-heldout.json
+docs/measured/
+
+# Backups and logs
+rp-backups/
+*.log
+
+# Editors and OS
+.idea/
+.vscode/
+*.swp
+.DS_Store
+Thumbs.db
+desktop.ini
