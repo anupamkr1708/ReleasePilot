@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+# Keep the engine socket inaccessible to QA and its child processes.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+if [[ -d .rp/node/bin ]]; then export PATH="$PWD/.rp/node/bin:$PATH"; fi
+if [[ $(id -u) == 0 ]]; then echo 'Run QA as your ordinary Ubuntu user.' >&2; exit 2; fi
+if [[ -w /var/run/docker.sock ]]; then
+  exec sudo --preserve-env=RP_STATE,RP_CHROMIUM setpriv --reuid="$(id -u)" --regid="$(id -g)" --clear-groups --no-new-privs \
+    env HOME="$HOME" PATH="$PATH" "$PWD/.venv/bin/releasepilot" "$@"
+fi
+exec .venv/bin/releasepilot "$@"

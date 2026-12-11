@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+case "${1:-}" in
+  up|down)
+    # Reject collisions with identically named projects from another checkout.
+    DOCKER=(docker --host unix:///var/run/docker.sock)
+    if [[ ! -w /var/run/docker.sock ]]; then DOCKER=(sudo "${DOCKER[@]}"); fi
+    ids=$("${DOCKER[@]}" ps -aq --filter label=com.docker.compose.project=releasepilot)
+    for cid in $ids; do
+      dir=$("${DOCKER[@]}" inspect -f '{{ index .Config.Labels "com.docker.compose.project.working_dir" }}' "$cid")
+      [[ "$dir" == "$PWD" ]] || { echo "Project name belongs to another checkout: $dir" >&2; exit 2; }
+    done
+    if [[ "$1" == up ]]; then exec "${DOCKER[@]}" compose -p releasepilot up -d --build --wait; fi
+    exec "${DOCKER[@]}" compose -p releasepilot down ;;
+  devops-server|stop-demo-backend)
+    if [[ -w /var/run/docker.sock ]]; then exec .venv/bin/releasepilot "$1"; fi
+    # Keep the operator's UID and home. Grant the engine group only to this process.
+    exec sudo -u "$(id -un)" -g "$(stat -c %G /var/run/docker.sock)" -- "$PWD/.venv/bin/releasepilot" "$1" ;;
+  *) echo 'Usage: bash scripts/engine {up|down|devops-server|stop-demo-backend}' >&2; exit 2 ;;
+esac
