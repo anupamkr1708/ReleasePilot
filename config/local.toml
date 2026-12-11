@@ -1,0 +1,25 @@
+[target]
+origin = "http://127.0.0.1:8765"
+project = "releasepilot"
+service = "backend"
+devops = "http://127.0.0.1:8766/mcp"
+
+[limits]
+journey_seconds = 90
+browser_steps = 12
+model_calls = 4
+tool_seconds = 12
+model_seconds = 18
+snapshot_chars = 8000
+readiness_seconds = 20
+approval_seconds = 1800
+refreshes = 1
+submissions = 3          # max button activations per journey (any button)
+reconcile_polls = 3      # bounded snapshot polls before read-only reconciliation
+reconcile_seconds = 4    # read-only key lookup deadline
+poll_seconds = 0.25      # wait between snapshot polls while a receipt is pending
+log_lines = 50
+
+[models]
+gemini = "gemini-3.5-flash-lite"
+groq = "openai/gpt-oss-120b"

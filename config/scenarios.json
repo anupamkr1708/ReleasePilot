@@ -1,0 +1,44 @@
+{
+  "version": "quotes.v2",
+  "currency": "INR",
+  "unit": "whole rupees",
+  "notes": "v2 adds an explicit intent per journey. final = persist a quote; preview = read-only estimate that never creates a quote. standard and member keep their v1 goals and amounts and are final-quote journeys.",
+  "journeys": {
+    "standard": {
+      "customer": "standard",
+      "expected": 100,
+      "intent": "final",
+      "goal": "Request a quote for a standard customer and inspect the result."
+    },
+    "member": {
+      "customer": "member",
+      "expected": 90,
+      "intent": "final",
+      "goal": "Request a quote for a member customer and inspect the result."
+    },
+    "standard-final": {
+      "customer": "standard",
+      "expected": 100,
+      "intent": "final",
+      "goal": "Obtain a final quote for a standard customer and inspect the result."
+    },
+    "member-final": {
+      "customer": "member",
+      "expected": 90,
+      "intent": "final",
+      "goal": "Obtain a final quote for a member customer and inspect the result."
+    },
+    "standard-preview": {
+      "customer": "standard",
+      "expected": 100,
+      "intent": "preview",
+      "goal": "Preview pricing for a standard customer without creating a quote, and inspect the result."
+    },
+    "member-preview": {
+      "customer": "member",
+      "expected": 90,
+      "intent": "preview",
+      "goal": "Preview pricing for a member customer without creating a quote, and inspect the result."
+    }
+  }
+}
