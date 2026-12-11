@@ -1,0 +1,19 @@
+{
+  "recorded_at": "2026-12-10T07:15:22.593540+00:00",
+  "components": {
+    "parser": "47b7179226b636963150cd7b38a14357791798769ff663bf5f33e92d1001eeb4",
+    "baseline_rules": "71d5c2a092c2e0cb812e1b8d882056eddd229e58611b713b99b339232c2be336",
+    "planner_prompt": "5595cda302aab3791e0075a358195822777fb9ea5e2ce38bafe2aed112edf241",
+    "action_contract": "2a57272b477047a5972be65d69eae8fcfdd4fc46aadcdff242f6184cba0b8a10",
+    "browser_loop": "4577c7cd115e45ffa08c9c083d31a2ec93fbfbc4b70de9e3665ecc9be0a5ddb0",
+    "model_adapter": "fd18a866eadd76d87fbbb11e7a242527f6ef90c9be0381235bf3fa18a52b38ee",
+    "evaluator": "c46c012df297387c9be9714fdb42b93896a402bf964ca639784c6ec3645093b4",
+    "frontend": "e4ecde1be61845f96a80838b3b5a2a35b2296169195b663513ab48a55b8bd7f2",
+    "provider_versions": "6c766ba8213fc16e3ae4a506c6692b7d34a0d5415b5b2a49a4a10b6b3e828a3d",
+    "manifest": "9bf2f67a98a44062e1d761eb68458dce7b19d43412f6baf3ff3934e0ab355ad3",
+    "assertions": "5ca44e1e73881839609903466a6673a8f0cd7bd084bb9149b64ce23403bcadbe",
+    "model_configuration": "5cb7ce8770e565a425dddb9727be10a7c4a12405880a556bc496fa01364025de",
+    "limits": "e1004735ad30dce239f9e7803c5e3648aba673b802d606dad5c01cc7f2db5e6f"
+  },
+  "authorship": "Developer-authored. Every variant in eval/experiment.json was visible during implementation."
+}

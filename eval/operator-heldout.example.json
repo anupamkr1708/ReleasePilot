@@ -1,0 +1,17 @@
+{
+  "version": 2,
+  "authorship": "OPERATOR-HELD-OUT template. Copy to eval/operator-heldout.json, add your variant to target-app/frontend/variants.js AFTER running `releasepilot freeze`, and list it here.",
+  "cases": [
+    {
+      "id": "H1",
+      "kind": "operator_heldout",
+      "scenario": "standard-final",
+      "variant": "REPLACE-WITH-YOUR-VARIANT-NAME",
+      "expected": {
+        "seeded": "pass",
+        "corrected": "pass"
+      },
+      "group": "operator_heldout"
+    }
+  ]
+}

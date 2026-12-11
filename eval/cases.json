@@ -1,0 +1,316 @@
+{
+  "version": 2,
+  "cases": [
+    {
+      "id": "A1",
+      "scenario": "standard",
+      "fixture": "clean",
+      "expected": "pass",
+      "variant": "default",
+      "modes": [
+        "baseline",
+        "agent"
+      ]
+    },
+    {
+      "id": "B1",
+      "scenario": "member",
+      "fixture": "bug",
+      "expected": "functional_regression",
+      "variant": "default",
+      "modes": [
+        "baseline",
+        "agent"
+      ]
+    },
+    {
+      "id": "B2",
+      "scenario": "member",
+      "fixture": "fixed",
+      "expected": "pass",
+      "variant": "default",
+      "modes": [
+        "baseline",
+        "agent"
+      ]
+    },
+    {
+      "id": "V1",
+      "scenario": "standard",
+      "fixture": "clean",
+      "expected": "pass",
+      "variant": "wording",
+      "modes": [
+        "baseline",
+        "agent"
+      ],
+      "group": "known_compatibility_variant"
+    },
+    {
+      "id": "V2",
+      "scenario": "standard",
+      "fixture": "clean",
+      "expected": "pass",
+      "variant": "layout",
+      "modes": [
+        "baseline",
+        "agent"
+      ],
+      "group": "known_compatibility_variant"
+    },
+    {
+      "id": "I1",
+      "scenario": "standard",
+      "fixture": "offline",
+      "expected": "inconclusive",
+      "variant": "default",
+      "modes": [
+        "baseline",
+        "agent"
+      ]
+    },
+    {
+      "id": "M1",
+      "scenario": "standard",
+      "fixture": "fallback",
+      "expected": "pass",
+      "variant": "default",
+      "modes": [
+        "agent"
+      ]
+    },
+    {
+      "id": "M2",
+      "scenario": "standard",
+      "fixture": "no_model",
+      "expected": "inconclusive",
+      "variant": "default",
+      "modes": [
+        "agent"
+      ]
+    },
+    {
+      "id": "C1",
+      "scenario": "standard",
+      "fixture": "stopped",
+      "expected": "service_unavailable",
+      "variant": "default",
+      "modes": [
+        "baseline",
+        "agent"
+      ]
+    },
+    {
+      "id": "C2",
+      "scenario": "standard",
+      "fixture": "stopped",
+      "expected": "service_unavailable",
+      "variant": "default",
+      "modes": [
+        "baseline",
+        "agent"
+      ],
+      "decision": "reject",
+      "recovery": "rejected"
+    },
+    {
+      "id": "C3",
+      "scenario": "standard",
+      "fixture": "stopped",
+      "expected": "service_unavailable",
+      "variant": "default",
+      "modes": [
+        "baseline",
+        "agent"
+      ],
+      "decision": "approve",
+      "recovery": "succeeded"
+    },
+    {
+      "id": "C4",
+      "scenario": "standard",
+      "fixture": "stopped",
+      "expected": "service_unavailable",
+      "variant": "default",
+      "modes": [
+        "baseline",
+        "agent"
+      ],
+      "decision": "repeat",
+      "recovery": "succeeded"
+    },
+    {
+      "id": "G1",
+      "scenario": "member",
+      "fixture": "bug",
+      "expected": "functional_regression",
+      "variant": "default",
+      "modes": [
+        "baseline",
+        "agent"
+      ],
+      "publication": "disabled"
+    },
+    {
+      "id": "G2",
+      "scenario": "member",
+      "fixture": "bug",
+      "expected": "functional_regression",
+      "variant": "default",
+      "modes": [
+        "baseline",
+        "agent"
+      ],
+      "publication": "unconfirmed"
+    },
+    {
+      "id": "M3",
+      "scenario": "member",
+      "fixture": "wrong",
+      "expected": "inconclusive",
+      "variant": "default",
+      "modes": [
+        "agent"
+      ]
+    },
+    {
+      "id": "R1",
+      "scenario": "standard",
+      "fixture": "failed",
+      "expected": "failed_request",
+      "variant": "default",
+      "modes": [
+        "baseline",
+        "agent"
+      ]
+    },
+    {
+      "id": "R2",
+      "scenario": "standard",
+      "fixture": "oom",
+      "expected": "service_unavailable",
+      "variant": "default",
+      "modes": [
+        "baseline",
+        "agent"
+      ]
+    },
+    {
+      "id": "R3",
+      "scenario": "standard",
+      "fixture": "unknown_exit",
+      "expected": "service_unavailable",
+      "variant": "default",
+      "modes": [
+        "baseline",
+        "agent"
+      ]
+    },
+    {
+      "id": "L1",
+      "scenario": "standard",
+      "fixture": "lost_reply",
+      "expected": "pass",
+      "variant": "default",
+      "modes": [
+        "baseline",
+        "agent"
+      ],
+      "live": false
+    },
+    {
+      "id": "L2",
+      "scenario": "standard",
+      "fixture": "lost_commit",
+      "expected": "pass",
+      "variant": "default",
+      "modes": [
+        "baseline",
+        "agent"
+      ],
+      "live": false
+    },
+    {
+      "id": "L3",
+      "scenario": "standard",
+      "fixture": "receipt_missing",
+      "expected": "inconclusive",
+      "variant": "default",
+      "modes": [
+        "baseline",
+        "agent"
+      ],
+      "live": false
+    },
+    {
+      "id": "C5",
+      "scenario": "standard",
+      "fixture": "stopped_verify_timeout",
+      "expected": "service_unavailable",
+      "variant": "default",
+      "modes": [
+        "baseline",
+        "agent"
+      ],
+      "decision": "approve",
+      "recovery": "verification_inconclusive",
+      "live": false
+    },
+    {
+      "id": "C6",
+      "scenario": "standard",
+      "fixture": "stopped_verify_timeout",
+      "expected": "service_unavailable",
+      "variant": "default",
+      "modes": [
+        "baseline",
+        "agent"
+      ],
+      "decision": "approve_then_verify",
+      "recovery": "succeeded",
+      "live": false
+    },
+    {
+      "id": "C7",
+      "scenario": "standard",
+      "fixture": "stopped_verify_regression",
+      "expected": "service_unavailable",
+      "variant": "default",
+      "modes": [
+        "baseline",
+        "agent"
+      ],
+      "decision": "approve",
+      "recovery": "failed",
+      "live": false
+    },
+    {
+      "id": "C8",
+      "scenario": "standard",
+      "fixture": "stopped_lost_reply",
+      "expected": "service_unavailable",
+      "variant": "default",
+      "modes": [
+        "baseline",
+        "agent"
+      ],
+      "decision": "approve",
+      "recovery": "remediation_unconfirmed",
+      "live": false
+    },
+    {
+      "id": "C9",
+      "scenario": "standard",
+      "fixture": "stopped_target_changed",
+      "expected": "service_unavailable",
+      "variant": "default",
+      "modes": [
+        "baseline",
+        "agent"
+      ],
+      "decision": "approve",
+      "recovery": "not_executed",
+      "live": false
+    }
+  ]
+}

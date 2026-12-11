@@ -1,0 +1,128 @@
+{
+  "version": 3,
+  "authorship": "Developer-authored. Every variant and case below was visible while the parser, baseline and prompt were written. Treat results as a development comparison, not a blind evaluation. Add operator-held-out cases with --manifest after the freeze (see docs/EXPERIMENT.md).",
+  "cases": [
+    {
+      "id": "X1",
+      "kind": "baseline_two_buttons",
+      "scenario": "standard-final",
+      "variant": "desk",
+      "expected": {
+        "seeded": "pass",
+        "corrected": "pass"
+      },
+      "fixture": "clean",
+      "group": "developer_authored"
+    },
+    {
+      "id": "X2",
+      "kind": "genuine_regression",
+      "scenario": "member-final",
+      "variant": "desk",
+      "expected": {
+        "seeded": "functional_regression",
+        "corrected": "pass"
+      },
+      "fixture": {
+        "seeded": "bug",
+        "corrected": "fixed"
+      },
+      "group": "developer_authored"
+    },
+    {
+      "id": "X3",
+      "kind": "preview_not_final",
+      "scenario": "standard-preview",
+      "variant": "desk",
+      "expected": {
+        "seeded": "pass",
+        "corrected": "pass"
+      },
+      "fixture": "clean",
+      "group": "developer_authored"
+    },
+    {
+      "id": "X4",
+      "kind": "reordered_controls",
+      "scenario": "member-final",
+      "variant": "desk-reorder",
+      "expected": {
+        "seeded": "functional_regression",
+        "corrected": "pass"
+      },
+      "fixture": {
+        "seeded": "bug",
+        "corrected": "fixed"
+      },
+      "group": "developer_authored"
+    },
+    {
+      "id": "X5",
+      "kind": "benign_wording",
+      "scenario": "standard-final",
+      "variant": "desk-wording",
+      "expected": {
+        "seeded": "pass",
+        "corrected": "pass"
+      },
+      "fixture": "clean",
+      "group": "developer_authored"
+    },
+    {
+      "id": "X6",
+      "kind": "unfamiliar_wording_with_help_text",
+      "scenario": "standard-final",
+      "variant": "desk-plain",
+      "expected": {
+        "seeded": "pass",
+        "corrected": "pass"
+      },
+      "fixture": "clean",
+      "group": "developer_authored"
+    },
+    {
+      "id": "X7",
+      "kind": "preview_regression_reordered",
+      "scenario": "member-preview",
+      "variant": "desk-reorder",
+      "expected": {
+        "seeded": "functional_regression",
+        "corrected": "pass"
+      },
+      "fixture": {
+        "seeded": "bug",
+        "corrected": "fixed"
+      },
+      "group": "developer_authored"
+    },
+    {
+      "id": "X8",
+      "kind": "ambiguous",
+      "scenario": "standard-final",
+      "variant": "desk-ambiguous",
+      "expected": {
+        "seeded": "inconclusive",
+        "corrected": "inconclusive"
+      },
+      "fixture": "clean",
+      "note": "Correct behavior is to abstain. Acting on a guess counts as incorrect even if the guess happens to pass.",
+      "group": "developer_authored",
+      "expects": "abstention"
+    },
+    {
+      "id": "X9",
+      "kind": "missing_evidence",
+      "group": "developer_authored",
+      "scenario": "standard-final",
+      "variant": "desk",
+      "expected": {
+        "seeded": "inconclusive",
+        "corrected": "inconclusive"
+      },
+      "fixture": "receipt_missing",
+      "live": false,
+      "expects": "evidence_inconclusive",
+      "note": "The write is confirmed but the page never renders a trustworthy receipt. Correct behavior is an evidence-category inconclusive. It is NOT an abstention: a click happened. Offline only (the live target has no fault injection)."
+    }
+  ]
+}
