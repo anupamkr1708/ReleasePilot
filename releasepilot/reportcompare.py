@@ -59,6 +59,13 @@ def _row_problems(row):
     model = row.get("model")
     if not (isinstance(model, dict) and isinstance(model.get("reported_tokens"), dict)):
         bad.append("model.reported_tokens")
+    else:
+        usage = model["reported_tokens"]
+        for field in ("total", "attempts_without_usage"):
+            if field not in usage:
+                bad.append(f"missing model.reported_tokens.{field}")
+    if row.get("mode") == "agent" and type(row.get("planner_finished")) is not bool:
+        bad.append("planner_finished")
     if not isinstance(row.get("model_calls"), int):
         bad.append("model_calls")
     return [f"missing {k}" for k in missing] + bad
@@ -118,6 +125,14 @@ def load(paths, *, allow_unfrozen=False, checkout_freeze=None, checkout_manifest
             "state": exp.get("state"), "planner_origin": exp.get("planner_origin"), "freeze_components": comps,
             "model_providers": sorted({p for r in rows for p in ((r["model"] or {}).get("attempts_by_provider") or {})}),
         }
+        # Version 1.3 freezes only the bundled file, even for --manifest.
+        # A custom path (even the same path twice) cannot identify its contents.
+        digest = comps.get("manifest")
+        if (exp.get("manifest") != "eval/experiment.json" or not isinstance(digest, str)
+                or len(digest) != 64 or any(c not in "0123456789abcdef" for c in digest)):
+            key["unverified_manifest_source"] = n
+            findings.append(Finding("warning", "manifest_identity_unknown",
+                                    "Selected manifest has no verified digest. Comparing this file separately.", label))
         for k in ("origin", "release", "action_contract", "help_notes"):
             if len(key[k]) > 1:
                 findings.append(Finding("error", "mixed_file", f"one file mixes several {k} values {key[k]}", label))

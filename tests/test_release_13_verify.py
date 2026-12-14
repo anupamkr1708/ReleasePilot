@@ -307,9 +307,54 @@ def test_real_wrapper_refuses_the_1_2_mistake_with_nonzero_exit_and_leaves_no_sn
 
 @pytest.mark.parametrize("bad", ["../../tmp/x", "abc", RID])
 def test_real_wrapper_rejects_malformed_and_unknown_ids_before_creating_any_path(bad):
+    # A working checkout can already contain legitimate acceptance
+    # evidence from earlier live runs. A refusal must preserve it.
+    def acceptance_fingerprint(directory):
+        if not directory.exists():
+            return None
+
+        entries = {}
+
+        for item in sorted(directory.rglob("*")):
+            relative = str(item.relative_to(directory))
+
+            if item.is_symlink():
+                entries[relative] = ("symlink", os.readlink(item))
+            elif item.is_dir():
+                entries[relative] = ("directory",)
+            elif item.is_file():
+                entries[relative] = (
+                    "file",
+                    hashlib.sha256(item.read_bytes()).hexdigest(),
+                )
+            else:
+                entries[relative] = ("other",)
+
+        return entries
+
+    directories = {
+        ROOT / ".rp" / "acceptance",
+        home() / "acceptance",
+    }
+
+    before = {
+        directory: acceptance_fingerprint(directory)
+        for directory in directories
+    }
+
     p = wrapper(bad)
-    assert p.returncode == 2 and "Traceback" not in p.stderr + p.stdout
-    assert not (ROOT / ".rp" / "acceptance").exists() or not any((ROOT / ".rp" / "acceptance").iterdir())
+
+    assert p.returncode == 2, p.stdout + p.stderr
+    assert "Traceback" not in p.stderr + p.stdout
+
+    after = {
+        directory: acceptance_fingerprint(directory)
+        for directory in directories
+    }
+
+    assert after == before, (
+        "A refused verification changed acceptance evidence"
+    )
 
 
 def test_wrapper_script_has_no_unchecked_direct_report_indexing_left():

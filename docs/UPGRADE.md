@@ -3,7 +3,16 @@
 Release 1.3 changes tooling and the verify command; it does not change the database schema, the target app or any frozen evaluation component. Keep the 1.2 checkout (`~/releasepilot-1.2/releasepilot`) as your rollback and extract 1.3 beside it (`~/releasepilot-1.3/releasepilot`). Do not run both stacks: they share the fixed ports 8765 and 8766.
 
 1. **Offline checks in the new directory** (no Docker, no keys): `bash scripts/setup.sh`, then `bash scripts/wsl_acceptance.sh offline`.
-2. **Back up before touching persistent state.** From the checkout whose stack is running: `bash scripts/backup.sh --check-only`, then `bash scripts/backup.sh`. Stop if any line says FAIL; the message names the next step. A backup and stack transition are required only when you move the running stack to the new checkout.
+2. **Back up before switching stacks.** Run the new backup script with the old checkout explicitly identified. Set NEW to the actual 1.3 directory (for example, `$HOME/ReleasePilot` for a Git clone). The second command stops the old stack and keeps the volume.
+
+   ```bash
+   OLD="$HOME/releasepilot-1.2/releasepilot"
+   NEW="$HOME/releasepilot-1.3/releasepilot"
+   RP_OLD_CHECKOUT="$OLD" bash "$NEW/scripts/backup.sh" --check-only &&
+     RP_OLD_CHECKOUT="$OLD" bash "$NEW/scripts/backup.sh"
+   ```
+
+   Stop on any failure. Confirm the backup and disposable migration check both succeeded before starting the new stack. No stack transition is required for offline checks.
 3. **Switch the stack:** `bash scripts/engine up` in the 1.3 checkout; start `bash scripts/engine devops-server` in a second terminal only for incident demos.
 4. **Verification-only retries now check eligibility first.** `bash scripts/qa verify RUN --check` prints whether a run may be re-verified; `bash scripts/wsl_acceptance.sh verify-append RUN` refuses unapproved, rejected, unrelated, malformed or stale runs (exit 2) before doing anything.
 5. **Compare saved experiment reports offline:** `bash scripts/qa eval-compare REPORT.json --markdown out.md`.
