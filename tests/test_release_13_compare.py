@@ -196,3 +196,29 @@ def test_the_private_1_2_evidence_reproduces_the_reviewed_table():
     assert got == {"baseline": ([21, 24], [18, 21], 0, 0, 115.283), "agent": ([24, 24], [21, 21], 48, 19737, 178.54),
                    "assisted": ([24, 24], [21, 21], 6, 2625, 127.212)}
     assert 1 - 6 / 48 == 0.875 and round((1 - 2625 / 19737) * 100, 1) == 86.7
+
+
+@pytest.mark.parametrize("selected", ["eval/operator-heldout.json", None])
+def test_manifest_without_selected_digest_is_never_pooled(tmp_path, report, selected):
+    first = copy.deepcopy(report)
+    first["experiment"]["manifest"] = selected
+    second = reissue(first)
+    res = rc.compare([write(tmp_path, "a.json", first), write(tmp_path, "b.json", second)])
+    assert ("warning", "manifest_identity_unknown") in codes(res)
+    assert len(res["sets"]) == 2
+
+
+@pytest.mark.parametrize("field", ["planner_finished", "total", "attempts_without_usage"])
+def test_incomplete_agent_row_does_not_abort_other_reports(tmp_path, report, field):
+    broken = reissue(report)
+    row = next(r for r in broken["rows"] if r["mode"] == "agent")
+    if field == "planner_finished":
+        del row[field]
+    else:
+        del row["model"]["reported_tokens"][field]
+    broken["rows"] = [row]
+    res = rc.compare([write(tmp_path, "bad.json", broken), write(tmp_path, "good.json", report)])
+    assert ("error", "incomplete_row") in codes(res)
+    assert res["valid_sources"] == 1
+    assert len(res["sets"]) == 1
+    assert rc.markdown(res)
