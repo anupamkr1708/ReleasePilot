@@ -210,11 +210,38 @@ def test_snapshot_copies_the_updated_report_even_when_verification_is_inconclusi
     assert saved["recovery"] == "verification_inconclusive" and (tmp_path / "saved/report.pre-approval.json").exists()
 
 
-def test_precondition_reports_unreachable_stack_and_wrong_state_with_the_fix():
-    out = lib("precondition", "--state", "corrected", "--stack", "--broker")
-    assert out.returncode == 2
-    assert "reset-display" not in out.stderr or "corrected" in out.stderr
-    assert "scripts/engine up" in out.stderr and "devops-server" in out.stderr  # unreachable stack, unavailable broker
+def test_precondition_reports_unreachable_stack_and_wrong_state_with_the_fix(monkeypatch, tmp_path, capsys):
+    from types import SimpleNamespace
+
+    monkeypatch.syspath_prepend(str(ROOT / "scripts"))
+    import acceptance_lib as acc
+
+    price = tmp_path / "price.js"
+    price.write_text(acc.BUG)
+    monkeypatch.setattr(acc, "PRICE", price)
+
+    def offline(*args, **kwargs):
+        raise ConnectionRefusedError("simulated offline service")
+
+    monkeypatch.setattr(acc, "get", offline)
+    monkeypatch.setattr(
+        acc,
+        "socket",
+        SimpleNamespace(create_connection=offline),
+    )
+
+    assert acc.check_precondition(
+        "corrected", stack=True, broker=True
+    ) == 2
+
+    errors = capsys.readouterr().err
+
+    assert "target source is seeded" in errors
+    assert "run the pricing recovery once" in errors
+    assert "target is unreachable" in errors
+    assert "scripts/engine up" in errors
+    assert "broker is not listening" in errors
+    assert "devops-server" in errors
 
 
 def test_preview_and_final_checks_read_the_real_key_lookup(monkeypatch, tmp_path):
