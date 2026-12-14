@@ -78,7 +78,8 @@ The first runs the synthetic matrix with no keys. The second uses a scripted pla
 ## Evidence and status
 
 - `docs/wsl-evidence/` holds unmodified artifacts from a live WSL2 run of release 1.0: a clean journey, the member-price regression with an approved correction and passing rerun, a rejected service start, and an approved service start. A hosted benchmark in the same folder matched 4/4 seeded classifications after a receipt-budget fix (3/4 before).
-- Release 1.2 changes (hosted action boundary, verification modes, acceptance scripts, evaluation metrics) are covered by the offline suite of 281 tests and the offline evaluation matrix. Hosted-model, real-browser and Docker results for 1.2 are produced with `scripts/wsl_acceptance.sh` and are not claimed here.
+- Release 1.2 changes (hosted action boundary, verification modes, acceptance scripts, evaluation metrics) were covered by an offline suite of 281 tests and the offline evaluation matrix. Its live WSL results (eight developer-authored cases, three modes, three repetitions) are historical and listed in [docs/VERIFICATION.md](docs/VERIFICATION.md); they are not evidence about unseen applications.
+- Release 1.3 adds consistent SQLite backups, verification eligibility checks, offline report comparison and improved measurement reporting. Live WSL2 acceptance on 14 December 2026 verified browser regression detection, human-approved remediation and Docker recovery. See [verification evidence](docs/VERIFICATION.md).
 - Offline and replay results use scripted or mocked providers. They demonstrate expected outcomes, including deliberate failures; they are not hosted-model accuracy figures.
 
 ## Repository layout
@@ -103,3 +104,32 @@ ReleasePilot is a single-operator local workbench. The native Docker socket gran
 ## License
 
 MIT. See [LICENSE](LICENSE).
+
+### Live evaluation
+
+Eight developer-authored browser scenarios were evaluated using
+three execution strategies on WSL2 with a 4 GB memory limit.
+
+| Metric | Baseline | Agent | Assisted |
+|---|---:|---:|---:|
+| Matched outcomes | 7/8 | 8/8 | 8/8 |
+| Business correctness | 6/7 | 7/7 | 7/7 |
+| Provider attempts | 0 | 16 | 2 |
+| Reported tokens | 0 | 6,579 | 878 |
+| Median elapsed time | 5.101 s | 6.630 s | 5.070 s |
+| Total elapsed time | 37.395 s | 51.895 s | 41.275 s |
+
+Assisted execution reduced provider attempts by 87.5% and
+reported token usage by 86.7% relative to the fully agent-driven
+mode while matching the same eight expected outcomes.
+
+The agent resolved an ambiguous control in X6 and correctly
+abstained in X8. All three modes recorded zero wrong-customer
+actions, wrong business actions and false application incidents
+in this live evaluation.
+
+These results cover one repetition of eight known scenarios.
+They do not establish general accuracy on unseen applications.
+
+See [verification methodology](docs/VERIFICATION.md) and
+[experiment design](docs/EXPERIMENT.md).

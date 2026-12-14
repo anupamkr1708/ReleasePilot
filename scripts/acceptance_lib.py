@@ -7,11 +7,16 @@
     .venv/bin/python scripts/acceptance_lib.py final-correlates RUN
     .venv/bin/python scripts/acceptance_lib.py help-projection RUN
     .venv/bin/python scripts/acceptance_lib.py snapshot RUN DEST_DIR
+    .venv/bin/python scripts/acceptance_lib.py verify-eligible RUN [--save FILE]
+    .venv/bin/python scripts/acceptance_lib.py verify-compare RUN FILE
 
 Exit codes: 0 ok, 1 an assertion failed (the message names the evidence), 2 a precondition or
 environment problem (the message names the command that fixes it), 3 an INCONCLUSIVE
 verification (not a failure of the customer journey: the message says how to append another).
 Standard library only; it imports nothing from the product so it also checks a half-broken install.
+The one exception to "own logic" is verification eligibility: it asks the product itself
+(`releasepilot verify RUN --check`) so the CLI and this script can never disagree about which runs
+may receive a verification-only retry (1.3, P0.2).
 
 Provenance: replaces the 1.1 inline `field()` shell function, which raised a bare KeyError or
 AssertionError traceback, stopped the script before the report was copied, and could not tell an
@@ -23,7 +28,9 @@ import json
 import os
 import shutil
 import socket
+import subprocess
 import sys
+import uuid
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -48,12 +55,28 @@ def state_dir():
     return Path(os.environ.get("RP_STATE") or ROOT / ".rp")
 
 
+def canonical(run):
+    """The run id as a canonical UUID, or exit 2. Keeps a hostile id out of every path below."""
+    try:
+        if str(uuid.UUID(run)) == run:
+            return run
+    except (ValueError, AttributeError):
+        pass
+    say("FAIL", f"{run!r} is not a canonical run UUID", "pass the run id printed by `run`")
+    raise SystemExit(ENV)
+
+
 def load(run):
+    run = canonical(run)
     path = state_dir() / "runs" / run / "report.json"
     if not path.is_file():
         say("FAIL", f"no report at {path}", "check the run id and RP_STATE; the run command prints the report path")
         raise SystemExit(FAIL)
-    return json.loads(path.read_text())
+    try:
+        return json.loads(path.read_text())
+    except ValueError:
+        say("FAIL", f"report {path} is not valid JSON", f"python scripts/inspect_run.py {run}")
+        raise SystemExit(FAIL) from None
 
 
 def get(url, timeout=4):
@@ -225,16 +248,79 @@ def check_help(run):
 
 
 def snapshot(run, dest):
-    """Copy the report, the pre-approval report and the diff. Best effort; never raises."""
+    """Copy the report, the pre-approval report and the diff. A missing report is a failure,
+    not a success that saved nothing (1.3: a failed attempt must never leave a misleading snapshot)."""
+    run = canonical(run)
     src = state_dir() / "runs" / run
+    if not (src / "report.json").is_file():
+        say("FAIL", f"no report to snapshot for {run}", "check the run id and RP_STATE")
+        return FAIL
     Path(dest).mkdir(parents=True, exist_ok=True)
     copied = []
     for name in ("report.json", "report.pre-approval.json", "display.diff"):
         if (src / name).is_file():
             shutil.copy2(src / name, Path(dest) / name)
             copied.append(name)
-    say("ok", f"saved {', '.join(copied) or 'nothing (run folder empty)'} to {dest}")
+    say("ok", f"saved {', '.join(copied)} to {dest}")
     return OK
+
+
+def product_check(run):
+    """Run `releasepilot verify RUN --check` and return (exit_code, parsed_json_or_None)."""
+    proc = subprocess.run(
+        [sys.executable, "-m", "releasepilot.cli", "verify", run, "--check"],
+        cwd=ROOT, capture_output=True, text=True, timeout=60,
+    )
+    try:
+        return proc.returncode, json.loads(proc.stdout)
+    except ValueError:
+        return proc.returncode, None
+
+
+def check_verify_eligible(run, save=None):
+    """Refuse an ineligible run with a concise reason and exit 2, before anything is changed."""
+    code, doc = product_check(run)
+    if doc is None or code not in (0, 4):
+        say("FAIL", f"the eligibility check could not run (exit {code})", "bash scripts/qa verify RUN --check   # shows the error")
+        return ENV
+    if not doc["eligible"]:
+        say("FAIL", f"run {run} cannot receive a verification-only retry: {doc['code']} - {doc['reason']}", doc.get("next"))
+        return ENV
+    facts = doc["facts"]
+    say("ok", f"run {run[:8]}... is eligible: {doc['reason']} (dispatches={facts['dispatches']}, mode={facts['mode']})")
+    if save:
+        path = Path(save)
+        path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+        path.write_text(json.dumps(facts, indent=2) + "\n")
+        path.chmod(0o600)
+    return OK
+
+
+STABLE = ("approval", "decided_at", "dispatches", "remediation_result", "mode", "origin")
+
+
+def check_verify_compare(run, before_file):
+    """After a verification-only retry: exactly one new attempt, and the action record is unchanged."""
+    try:
+        before = json.loads(Path(before_file).read_text())
+    except (OSError, ValueError):
+        say("FAIL", f"cannot read the before-verify facts at {before_file}", "re-run the stage from the start")
+        return ENV
+    code, doc = product_check(run)
+    if doc is None or not doc.get("eligible"):
+        say("FAIL", "the run is no longer eligible after verification (its state changed unexpectedly)", f"python scripts/inspect_run.py {run}")
+        return FAIL
+    after, bad = doc["facts"], []
+    if after["attempts"] != before["attempts"] + 1:
+        bad.append(f"verification attempts went {before['attempts']} -> {after['attempts']}, expected +1")
+    for key in STABLE:
+        if after.get(key) != before.get(key):
+            bad.append(f"{key} changed {before.get(key)!r} -> {after.get(key)!r}: a verification-only retry must not touch the action record")
+    for b in bad:
+        say("FAIL", b, f"python scripts/inspect_run.py {run}")
+    if not bad:
+        say("ok", f"one attempt appended ({before['attempts']} -> {after['attempts']}); approval, decision time, dispatches={after['dispatches']} and remediation result unchanged")
+    return FAIL if bad else OK
 
 
 def main(argv=None):
@@ -250,6 +336,10 @@ def main(argv=None):
         sub.add_parser(name).add_argument("run")
     s = sub.add_parser("snapshot")
     s.add_argument("run"); s.add_argument("dest")
+    s = sub.add_parser("verify-eligible")
+    s.add_argument("run"); s.add_argument("--save")
+    s = sub.add_parser("verify-compare")
+    s.add_argument("run"); s.add_argument("before")
     a = p.parse_args(argv)
     return {
         "precondition": lambda: check_precondition(a.state, a.stack, a.broker),
@@ -258,6 +348,8 @@ def main(argv=None):
         "final-correlates": lambda: check_final(a.run),
         "help-projection": lambda: check_help(a.run),
         "snapshot": lambda: snapshot(a.run, a.dest),
+        "verify-eligible": lambda: check_verify_eligible(canonical(a.run), a.save),
+        "verify-compare": lambda: check_verify_compare(canonical(a.run), a.before),
     }[a.cmd]()
 
 

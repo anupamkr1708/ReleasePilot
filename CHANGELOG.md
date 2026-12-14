@@ -2,6 +2,24 @@
 
 All notable changes to this project are documented here.
 
+## [1.3.0] - 2026-12-14
+
+### Fixed
+- `scripts/wsl_acceptance.sh verify-append` no longer indexes the report directly, carries on after a refusal or snapshots a failed attempt. It checks eligibility first, stops on any failure even without `errexit`, and compares the action record afterwards. `acceptance_lib.py snapshot` fails closed when there is no report.
+- A replayed run whose claim was committed but never acknowledged is now `unconfirmed`, matching the live broker, instead of `succeeded` (`workflow.execute`, fixture-replay path only).
+
+### Added
+- One eligibility path for verification-only retries (`releasepilot/eligibility.py`): `releasepilot verify RUN [--check]`, exit status 4 when refused, typed refusal codes, no writes and no broker calls on a refusal. The acceptance script asks the product, so the two cannot disagree.
+- `releasepilot eval-compare REPORT...`: offline, sanitized JSON and Markdown comparison of saved experiment reports with schema, freeze, manifest, duplicate and pairing checks. Incompatible evidence is reported as separate sets, never pooled.
+- Operator clarity: `show --summary` gains `selected_path`, `terminal_reason`, `proposal_eligible`, `dispatches`, `initial_regression`, `evidence` and `next_command`; `--text` prints a short form.
+- `scripts/measure.py` records per-series valid sample counts, exited versus permission-denied processes, collection errors and timing drift. Headline tree peaks use complete samples only.
+- `scripts/backup_snapshot.py`, `docs/SANDBOX_INTERFACE.md`, tests `test_release_13_*.py`, and a packaging check (`scripts/package_release.py`).
+
+### Changed
+- `scripts/backup.sh` was rewritten: everything that can fail safely (project identity, helper image, destination, free space) is validated before the stack is stopped; the copy runs in a throwaway, network-less, read-only-mounted helper with a constant script; the main file and any `-wal`/`-journal` sidecar are staged privately and recovered by SQLite on the copy; the result is one exclusive 0600 file. After a failure it reports the actual stack state and never restarts it. Default destination is now `~/rp-backups` (created 0700); it refuses to run as root.
+- `backup_verify.py` and `migration_check.py` refuse links and special files and never overwrite a sidecar.
+- 1.3 deliberately leaves every frozen evaluation component untouched, so the 1.2 freeze (`eval/experiment.freeze.json`) still verifies.
+
 ## [1.2.0] - 2026-12-10
 
 ### Changed

@@ -29,7 +29,8 @@ node_modules/
 
 # Operator-supplied evaluation manifests and local measurements
 eval/operator-heldout.json
-docs/measured/
+docs/measured/*
+!docs/measured/README.md
 
 # Backups and logs
 rp-backups/

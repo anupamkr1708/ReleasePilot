@@ -8,3 +8,5 @@ docs/wsl-evidence/* -text
 fixtures/captured-member.mcp.txt -text
 uv.lock -diff linguist-generated
 package-lock.json -diff linguist-generated
+
+docs/benchmark.json -text whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol

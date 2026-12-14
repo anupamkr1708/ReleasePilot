@@ -1,6 +1,6 @@
 [project]
 name = "releasepilot"
-version = "1.2.0"
+version = "1.3.0"
 description = "Evidence-driven release verification and approved local recovery"
 readme = "README.md"
 license = "MIT"

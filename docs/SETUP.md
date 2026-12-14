@@ -15,15 +15,15 @@ swap=4GB
 
 Save work across all WSL distros before running `wsl --shutdown`. Reopen Ubuntu afterward. The limit applies to the WSL2 VM shared by its distributions. Allow free Windows disk space for swap, container layers, the browser cache and virtual disk growth. [Microsoft WSL settings](https://learn.microsoft.com/windows/wsl/wsl-config)
 
-## Ubuntu terminal · clone and create the venv
+## Ubuntu terminal · extract and create the venv
 
-Clone into the Linux filesystem (for example `~/src`), not under `/mnt/c` or `/mnt/g`. The launchers rely on Unix permissions and the Compose working-directory label check compares the checkout path.
+Download releasepilot.zip to your Windows Downloads directory. The example uses the Windows profile hp. Use your actual profile name if different. Choose a new destination on the Linux filesystem to preserve permissions and avoid overwriting earlier edits.
 
 ```bash
-sudo apt-get update && sudo apt-get install -y git curl ca-certificates python3-venv unzip
-mkdir -p ~/src && cd ~/src
-git clone <repository-url> releasepilot
-cd releasepilot
+sudo apt-get update && sudo apt-get install -y unzip curl ca-certificates python3-venv
+mkdir -p ~/releasepilot-build
+unzip -q /mnt/c/Users/hp/Downloads/releasepilot.zip -d ~/releasepilot-build
+cd ~/releasepilot-build/releasepilot
 bash scripts/setup.sh
 source .venv/bin/activate
 ```
@@ -85,9 +85,9 @@ bash scripts/qa run standard
 
 Start the DevOps broker in another terminal for incident demos. Both terminals must use the same checkout and state directory. For simple demos keep the default .rp directory. Stop the foreground broker with Ctrl+C. `bash scripts/engine down` removes the project's containers and network and retains the quotes volume.
 
-## Measure resource use
+## Measure on the 8 GB laptop
 
-Collect measurements at idle, during one journey, and after browser teardown. Record sampling times, target release and mode. This repository ships no host resource measurements.
+Collect measurements at idle, during one journey, and after browser teardown. Record sampling times, target release and mode. There are no host resource measurements from your laptop in this repository.
 
 | Scope | Ubuntu command unless labeled | Interpretation |
 |---|---|---|
@@ -100,15 +100,16 @@ Collect measurements at idle, during one journey, and after browser teardown. Re
 
 For one measured run, `.venv/bin/python scripts/measure.py --interval 2 --windows -- bash scripts/qa run standard --mode agent` samples the VM, `docker stats`, the command's process tree (summed PSS, and RSS as an upper bound) and, with `--windows`, Windows `vmmem`, and writes them as separate labelled series with the sample interval and achieved gaps. Peaks are the maximum of the samples, so a spike between samples is missed, and `docker stats` itself takes about a second. The Compose limits of 192 MB and 64 MB bound the two application containers only. They say nothing about host-side Chromium, Python or the WSL VM.
 
-VM usage already includes containers and host-side Linux processes. Keep these views in separate columns and never add them. Compare like-for-like runs on the same release. The browser, node_modules, images, venv, local evidence and SQLite databases are not tracked in version control.
+VM usage already includes containers and host-side Linux processes. Keep these views in separate columns and never add them. Compare like-for-like runs on the same release. The browser, node_modules, images, venv, local evidence and SQLite databases stay outside the distribution ZIP.
+
 
 ## Back up and verify the quotes volume
 
-Before replacing the backend image or changing the schema, take a verified copy of the SQLite volume. Run it from the checkout whose stack is running:
+Take a verified, private copy of the SQLite volume before replacing the backend image, changing the schema or moving to a new checkout. Run it from the checkout whose stack is running:
 
 ```bash
-bash scripts/backup.sh --check-only          # resolve and prove the helper image; nothing is stopped
-bash scripts/backup.sh --dest ~/rp-backups   # stop the stack, copy read-only, verify, migrate a disposable copy
+bash scripts/backup.sh --check-only          # validates identity, helper, destination and space; stops nothing
+bash scripts/backup.sh                        # stops the stack, copies read-only, snapshots, verifies, migrates a copy
 ```
 
-The script pins the helper image before stopping the stack, verifies the copied file (SQLite header, `PRAGMA integrity_check`, columns, row count, SHA-256 sidecar) and runs `scripts/migration_check.py` on a throwaway copy. It never removes the volume.
+The destination defaults to `~/rp-backups` (created mode 0700; pass `--dest DIR` for another private directory you own). Before anything is stopped the script checks that the volume carries ReleasePilot's compose labels, that any running project containers belong to this checkout, that the helper image runs, that the destination is a real private directory with enough free space. The copy runs in a throwaway container with no network and the volume mounted read-only; the database and any write-ahead log are staged privately and SQLite recovers them on the copy, so a live WAL cannot silently lose committed rows. The result is one 0600 file plus a `.sha256` sidecar. If a step fails after the stop, the script prints the actual stack state and does not restart it. The volume is never deleted.
