@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# WSL acceptance for ReleasePilot 1.2. Operator-driven: one stage per invocation, never chained.
+# WSL acceptance for ReleasePilot 1.3 (stages unchanged from 1.2 except verify-append). Operator-driven: one stage per invocation, never chained.
 # Nothing here publishes to GitHub. Stages that change the target ask you to type a word.
 #
 #   bash scripts/wsl_acceptance.sh offline          # no Docker, no keys: tests, offline matrix, scripted replay
@@ -9,7 +9,7 @@
 #   bash scripts/wsl_acceptance.sh help-projection  # real browser: the desk-plain help paragraph reaches the parser
 #   bash scripts/wsl_acceptance.sh approval         # seeded: fresh-process approval + verification-only retry
 #   bash scripts/wsl_acceptance.sh agent-trace      # seeded, needs keys, canary first: detect -> approve -> fix -> verify
-#   bash scripts/wsl_acceptance.sh verify-append RUN # append ONE deterministic verification attempt to RUN
+#   bash scripts/wsl_acceptance.sh verify-append RUN # append ONE deterministic verification attempt to an APPROVED, remediated RUN (refuses any other run)
 #   bash scripts/wsl_acceptance.sh recovery         # service stop: rejected, then approved (Docker)
 #   bash scripts/wsl_acceptance.sh canary           # one ordinary hosted case; the gate before the full matrix
 #   bash scripts/wsl_acceptance.sh experiment       # paired live run (needs a passing canary for this build)
@@ -24,7 +24,7 @@
 set -uo pipefail
 cd "$(dirname "$0")/.."
 unset GITHUB_PERSONAL_ACCESS_TOKEN RP_GITHUB_REPO || true
-PY=.venv/bin/python
+PY="${RP_PY:-.venv/bin/python}"
 chk() { "$PY" scripts/acceptance_lib.py "$@"; }
 # must: run a check; on failure stop with ITS exit code (the check already printed what and what next).
 must() { "$@"; local rc=$?; [[ $rc -eq 0 ]] || { echo "STOPPED: $* (exit $rc)" >&2; exit $rc; }; }
@@ -33,7 +33,7 @@ say() { printf '\n== %s\n' "$*"; }
 nokeys() { env -u GEMINI_API_KEY -u GROQ_API_KEY "$@"; }
 need_keys() { [[ -n "${GEMINI_API_KEY:-}${GROQ_API_KEY:-}" ]] || { echo 'Load your keys first: set -a; source .env; set +a' >&2; exit 2; }; }
 # run_id: run a qa command and capture only the run id, showing qa's own error text if it fails.
-run_id() { local out; out=$("$@" --id-only 2>/tmp/rp-run-err) || { echo "FAIL: $* -> $(tail -3 /tmp/rp-run-err)" >&2; exit 1; }; printf '%s' "$out"; }
+run_id() { local out err; err=$(mktemp); out=$("$@" --id-only 2>"$err") || { echo "FAIL: $* -> $(tail -3 "$err")" >&2; rm -f "$err"; exit 1; }; rm -f "$err"; printf '%s' "$out"; }
 confirm() { read -r -p "$1 Type $2: " answer; [[ "$answer" == "$2" ]]; }
 
 case "${1:-}" in
@@ -127,13 +127,25 @@ PYEOF
 verify-append)
   id="${2:?usage: verify-append RUN_ID}"
   say "Appending one deterministic verification attempt to $id (no approval, no engine call)"
+  # 1. Eligibility FIRST, through the product's own check (the same code `qa verify` enforces).
+  #    A missing, malformed, unrelated, pending, rejected or unapproved run stops here with exit 2:
+  #    nothing is verified, snapshotted or sent to the broker. (1.2 indexed the report directly,
+  #    raised KeyError, carried on and snapshotted a failed attempt.)
+  before_file=".rp/acceptance/$id/before-verify.json"
+  must chk verify-eligible "$id" --save "$before_file"
   must chk precondition --state corrected --stack
-  before=$("$PY" -c 'import json,sys; print(json.load(open(sys.argv[1]))["summary"]["verification_attempts"])' ".rp/runs/$id/report.json")
-  qa verify "$id" --verifier baseline
-  chk snapshot "$id" ".rp/acceptance/$id/after-verify"
-  must chk field "$id" summary.verification_attempts "$((before + 1))"
-  must chk field "$id" action_record.dispatches 1      # the remediation was NOT repeated
-  must chk field "$id" verification.classification pass
+  # 2. Verify. A refusal or failure here also stops: no snapshot of a failed attempt, no later checks.
+  qa verify "$id" --verifier baseline; rc=$?
+  [[ $rc -eq 0 ]] || { echo "STOPPED: verification did not complete (exit $rc); nothing was snapshotted" >&2; exit "$rc"; }
+  # 3. Evidence is kept even when the new attempt is inconclusive (exit 3 below).
+  must chk snapshot "$id" ".rp/acceptance/$id/after-verify"
+  must chk verify-compare "$id" "$before_file"          # +1 attempt; approval, decision time and dispatches unchanged
+  chk field "$id" verification.classification pass; rc=$?
+  if [[ $rc -eq 3 ]]; then
+    echo "The new attempt is inconclusive; it and the original action record are preserved. Append another once the target is healthy." >&2
+    exit 3
+  fi
+  [[ $rc -eq 0 ]] || exit $rc
   must chk field "$id" recovery succeeded ;;
 recovery)
   say "Service recovery: rejected, then approved (disposable backend container)"

@@ -34,3 +34,6 @@ jobs:
 
       - name: Shell script syntax
         run: for f in scripts/*.sh scripts/qa scripts/engine; do bash -n "$f"; done
+
+      - name: Archive completeness, clean extraction, version consistency
+        run: uv run python scripts/package_release.py --check

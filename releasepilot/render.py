@@ -3,10 +3,49 @@ from collections import Counter
 from . import outcomes, reasons
 
 
+def next_command(doc):
+    """The next valid operator command for this run, or None. Derived from recorded state only."""
+    run, approval = doc.get("run"), doc.get("approval")
+    if not run:
+        return None
+    if approval == "pending":
+        return f"bash scripts/qa approve {run}   # or: bash scripts/qa reject {run}"
+    if approval == "approved" and doc.get("remediation"):
+        recovery = doc.get("recovery")
+        if recovery in ("verification_inconclusive", "remediation_unconfirmed"):
+            return f"bash scripts/qa verify {run} --verifier baseline   # verification only: no approval, no engine call"
+    return None
+
+
+def run_lines(summary):
+    """Short operator-facing text for a run summary. Only fields already in the summary; no transcripts."""
+    out = [
+        f"run        {summary['run']}",
+        f"path       {summary.get('selected_path')}",
+        f"journey    {summary['journey']} ({summary.get('terminal_reason')})",
+        f"incident   {summary.get('incident') or 'none'}   proposal {'eligible' if summary.get('proposal_eligible') else 'none'}",
+        f"approval   {summary.get('approval')}   dispatches {summary.get('dispatches')}",
+        f"recovery   {summary.get('recovery') or 'n/a'}   verification {summary.get('verification') or 'n/a'} ({summary.get('verification_attempts') or 0} attempt(s))",
+        f"evidence   {summary.get('evidence')}",
+    ]
+    if summary.get("next_command"):
+        out.append(f"next       {summary['next_command']}")
+    return out
+
+
 def run_summary(doc):
     s = outcomes.summary(doc)
     qa = doc["qa"]
+    mode = doc.get("mode")
     return {
+        # 1.3: operator clarity. Added keys only; every 1.2 key below keeps its name and meaning.
+        "selected_path": f"{mode}" + (f" via {doc.get('planner_origin')} planner" if doc.get("planner_origin") else " (deterministic, no model)"),
+        "terminal_reason": (qa.get("terminal") or {}).get("code"),
+        "proposal_eligible": bool(doc.get("proposal")),
+        "dispatches": (doc.get("action_record") or {}).get("dispatches"),
+        "initial_regression": (doc.get("incident") or {}).get("classification"),
+        "evidence": f".rp/runs/{doc['run']}/report.json" if doc.get("run") else None,
+        "next_command": next_command(doc),
         "run": doc["run"],
         "origin": doc["origin"],
         "journey": qa["classification"],

@@ -5,7 +5,7 @@ import os
 import sys
 from dotenv import load_dotenv
 from pathlib import Path
-from . import render
+from . import eligibility, render
 from .core import CONTRACT, ROOT, VARIANT_RE, folder, home
 
 
@@ -46,12 +46,24 @@ def parser():
                 help="original: rerun in the run's own mode (default). baseline: opt-in deterministic "
                 "verifier for the same journey; appends one attempt, never calls the engine.",
             )
+            s.add_argument(
+                "--check",
+                action="store_true",
+                help="only report whether this run may be verified (JSON; no browser, no writes). "
+                "Exit 0 if eligible, 4 if not.",
+            )
         if verb == "show":
             s.add_argument("--summary", action="store_true", help="typed summary, legacy-aware")
+            s.add_argument("--text", action="store_true", help="with --summary: short operator-facing text instead of JSON")
     for verb in ("devops-server", "stop-demo-backend", "reset-display", "schema", "freeze"):
         sub.add_parser(verb)
     s = sub.add_parser("eval-show")
     s.add_argument("path")
+    s = sub.add_parser("eval-compare", help="offline comparison of saved experiment reports (no network)")
+    s.add_argument("reports", nargs="+")
+    s.add_argument("--json", dest="json_out", help="write the sanitized comparison here (never overwrites)")
+    s.add_argument("--markdown", dest="md_out", help="write the Markdown rendering here (never overwrites)")
+    s.add_argument("--allow-unfrozen", action="store_true", help="downgrade an unfrozen report from error to warning")
     s = sub.add_parser("eval")
     s.add_argument(
         "--suite",
@@ -86,14 +98,34 @@ async def dispatch(a):
             a.run_id, None, {"approve": "approved", "reject": "rejected"}.get(a.cmd)
         )
     elif a.cmd == "verify":
+        if a.check:
+            result = await workflow.check(a.run_id)
+            print(json.dumps(result.as_dict(), indent=2))
+            raise SystemExit(0 if result.eligible else eligibility.EXIT_INELIGIBLE)
         doc = await workflow.reverify(a.run_id, None if a.verifier == "original" else a.verifier)
     elif a.cmd == "show":
         doc = json.loads((folder(a.run_id) / "report.json").read_text())
-        print(json.dumps(render.run_summary(doc) if a.summary else doc, indent=2))
+        if a.summary and a.text:
+            print("\n".join(render.run_lines(render.run_summary(doc))))
+        else:
+            print(json.dumps(render.run_summary(doc) if a.summary else doc, indent=2))
         return
     elif a.cmd == "eval-show":
         print("\n".join(render.eval_lines(json.loads(Path(a.path).read_text()))))
         return
+    elif a.cmd == "eval-compare":
+        from . import reportcompare
+
+        res = reportcompare.compare(a.reports, allow_unfrozen=a.allow_unfrozen)
+        for path, text in ((a.json_out, json.dumps(res, indent=2) + "\n"), (a.md_out, reportcompare.markdown(res))):
+            if path:
+                with open(path, "x") as f:  # exclusive: an earlier comparison is never overwritten
+                    f.write(text)
+        if not (a.json_out or a.md_out):
+            print(reportcompare.markdown(res))
+        else:
+            print(f"compared {res['valid_sources']}/{res['inputs']} report(s) into {len(res['sets'])} set(s); integrity errors: {res['errors']}")
+        raise SystemExit(reportcompare.EXIT_FINDINGS if res["errors"] else 0)
     elif a.cmd == "eval":
         from . import evaluation
 
@@ -181,6 +213,11 @@ def main(argv=None):
         os.environ["LANGSMITH_TRACING"] = "false"
         os.environ["LANGCHAIN_TRACING_V2"] = "false"
         asyncio.run(dispatch(a))
+    except eligibility.Ineligible as exc:
+        r = exc.result
+        print(f"verify refused ({r.code}): {r.reason}", file=sys.stderr)
+        print(f"  next: {r.next}", file=sys.stderr)
+        raise SystemExit(eligibility.EXIT_INELIGIBLE)
     except (OSError, ValueError, RuntimeError, TimeoutError) as exc:
         print(f"{type(exc).__name__}: {str(exc)[:180]}", file=sys.stderr)
         raise SystemExit(2)

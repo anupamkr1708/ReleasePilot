@@ -94,3 +94,30 @@ def finish(run, result):
             (result, run),
         )
     return result
+
+
+def peek(run):
+    """Read-only view of a run's action row for eligibility checks. Never creates or migrates anything.
+
+    Returns None when there is no ledger file or no row. `dispatches` is None for a pre-1.1 ledger
+    that lacks the column, so callers can tell "unknown" from zero.
+    """
+    path = home() / "approvals.sqlite"
+    if not path.is_file():
+        return None
+    db = sqlite3.connect(f"file:{path}?mode=ro", uri=True, timeout=5)
+    db.row_factory = sqlite3.Row
+    try:
+        have = {r[1] for r in db.execute("PRAGMA table_info(actions)")}
+        if not have:
+            return None
+        r = db.execute("SELECT * FROM actions WHERE run=?", (run_id(run),)).fetchone()
+    finally:
+        db.close()
+    if r is None:
+        return None
+    out = dict(r)
+    out.setdefault("dispatches", None)
+    out.setdefault("decided_at", None)
+    out["proposal"] = json.loads(out["proposal"])
+    return out

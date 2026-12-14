@@ -8,7 +8,7 @@ from filelock import FileLock
 from langgraph.checkpoint.sqlite.aio import AsyncSqliteSaver
 from langgraph.graph import StateGraph, START, END
 from langgraph.types import Command, interrupt
-from . import browser, ledger, opsclient, outcomes, repair, replay
+from . import browser, eligibility, ledger, opsclient, outcomes, repair, replay
 from .core import (
     BUG,
     CONTRACT,
@@ -297,6 +297,11 @@ async def execute(s):
                 result = ledger.get(s["run"])["result"]
             elif data.get("target_changed"):
                 result = ledger.finish(s["run"], "target_changed")
+            elif phase == "reconcile":
+                # 1.3: a claim without a result means an earlier process died after committing the
+                # claim. Like the live broker (devops.start), the replay double must not write and
+                # must not report success: what ran cannot be established.
+                result = ledger.finish(s["run"], "unconfirmed_previous_attempt")
             elif data.get("engine_reply_lost") and phase == "execute":
                 # The command was dispatched but its reply never arrived. Reconcile read-only:
                 # the stopped target is unchanged, so what ran cannot be established.
@@ -436,27 +441,68 @@ async def verify(s, verifier=None):
     }
 
 
+def _read_report(rid):
+    """(parsed report or None, None | 'missing' | 'malformed'). Never raises."""
+    path = folder(rid) / "report.json"
+    if not path.is_file():
+        return None, "missing"
+    try:
+        doc = json.loads(path.read_text())
+    except (OSError, ValueError):
+        return None, "malformed"
+    return (doc, None) if isinstance(doc, dict) else (None, "malformed")
+
+
+def _assess(rid, state):
+    """The single eligibility decision, from the graph state plus the ledger and report records."""
+    doc, err = _read_report(rid)
+    return eligibility.evaluate(rid, state.values, bool(state.next), ledger.peek(rid), doc, err)
+
+
+async def check(rid):
+    """Read-only eligibility for a verification-only retry. No browser, no engine, no writes."""
+    try:
+        rid = run_id(rid)
+    except ValueError:
+        return eligibility.Eligibility(False, eligibility.MALFORMED_RUN_ID, "the run id is not a canonical UUID", None)
+    if not (home() / "checkpoints.sqlite").is_file():
+        return eligibility.Eligibility(False, eligibility.UNKNOWN_RUN, "no durable state exists for this run", rid)
+    cfg = {"configurable": {"thread_id": rid}}
+    try:
+        with FileLock(str(home() / ("graph-" + rid + ".lock")), timeout=3):
+            async with AsyncSqliteSaver.from_conn_string(str(home() / "checkpoints.sqlite")) as saver:
+                state = await build(saver).aget_state(cfg)
+                return _assess(rid, state)
+    except TimeoutError:
+        return eligibility.Eligibility(False, eligibility.BUSY, "another process holds this run", rid)
+
+
 async def reverify(rid, verifier=None):
     """Verification only. No approval, no engine write, no repeated remediation.
 
     Safe to repeat: each call appends one attempt. It can resolve an inconclusive
     verification, or record present customer health after an unconfirmed action
-    without ever claiming which action caused it.
+    without ever claiming which action caused it. Eligibility is decided by
+    `eligibility.evaluate`, the same code `verify --check` and the acceptance script use;
+    an ineligible run raises `eligibility.Ineligible` before anything is written.
     """
-    cfg = {"configurable": {"thread_id": run_id(rid)}}
+    try:
+        rid = run_id(rid)
+    except ValueError:
+        raise eligibility.Ineligible(await check(rid)) from None
+    cfg = {"configurable": {"thread_id": rid}}
+    if not (home() / "checkpoints.sqlite").is_file():
+        raise eligibility.Ineligible(await check(rid))
     with FileLock(str(home() / ("graph-" + rid + ".lock")), timeout=3):
         async with AsyncSqliteSaver.from_conn_string(
             str(home() / "checkpoints.sqlite")
         ) as saver:
             graph = build(saver)
             state = await graph.aget_state(cfg)
+            decision = _assess(rid, state)
+            if not decision.eligible:
+                raise eligibility.Ineligible(decision)
             values = state.values
-            if not values:
-                raise ValueError("Unknown run")
-            if state.next:
-                raise ValueError("Run has not finished its approval flow; use approve or resume")
-            if values.get("approval") != "approved" or not values.get("remediation"):
-                raise ValueError("Nothing to verify: no approved remediation was recorded")
             legacy = values.get("report_schema", 1) < 2
             if legacy:
                 # Explicit, visible upgrade: typed remediation fields are derived once and marked.

@@ -60,7 +60,7 @@ def test_documented_acceptance_stages_exist_in_the_script():
     script = (ROOT / "scripts/wsl_acceptance.sh").read_text()
     stages = set(re.findall(r"^(\w[\w-]*)\)$", script, re.M))
     mentioned = set()
-    for name in ("README.md", "docs/SETUP.md", "docs/DEMO.md", "docs/EXPERIMENT.md"):
+    for name in ("README.md", "docs/SETUP.md", "docs/DEMO.md", "docs/UPGRADE.md", "docs/EXPERIMENT.md"):
         mentioned |= set(re.findall(r"wsl_acceptance\.sh (\w[\w-]*)", (ROOT / name).read_text(encoding="utf-8")))
     assert mentioned and mentioned <= stages, mentioned - stages
 

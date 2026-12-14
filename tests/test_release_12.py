@@ -292,9 +292,11 @@ def test_backup_verify_rejects_untrustworthy_copies(case, tmp_path):
 
 def test_backup_script_inspects_the_helper_before_it_stops_anything():
     text = (ROOT / "scripts/backup.sh").read_text()
+    # 1.3: anchors updated for the rewritten script ("$PY" replaces the literal venv path and a
+    # snapshot step now sits between the stop and the verify). The asserted ORDER is unchanged.
     order = [text.index(s) for s in ('--entrypoint sh "$HELPER" -c', 'tag "$HELPER_ID"', "bash scripts/engine down)",
-                                     ".venv/bin/python scripts/backup_verify.py", ".venv/bin/python scripts/migration_check.py")]
-    assert order == sorted(order)  # inspect, pin, stop, verify, migrate a copy
+                                     '"$PY" scripts/backup_snapshot.py', '"$PY" scripts/backup_verify.py', '"$PY" scripts/migration_check.py')]
+    assert order == sorted(order)  # inspect, pin, stop, snapshot, verify, migrate a copy
     code = "\n".join(l for l in text.splitlines() if not l.lstrip().startswith("#") and "echo" not in l.split()[:1])
     assert all(bad not in code for bad in (" down -v", "volume rm", "prune", "docker system"))  # the volume is never deleted
 

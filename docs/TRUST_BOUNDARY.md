@@ -63,3 +63,12 @@ confirming it did (a replay is the same quote). If persistence cannot be determi
 - Hosted providers receive projected control names and notes from the page. Do not point a hosted run at a page with data
   you would not send to those providers.
 - Everything above assumes the operator's account and files are not hostile.
+
+
+## 1.3 additions and residual risks
+
+- **Single-user local threat model.** Unchanged: one operator, loopback bindings, a Docker socket that is host-equivalent, and local processes with write access to the checkout or `.rp/` can tamper with the deployment. Nothing in 1.3 defends against that user.
+- **Verification eligibility** (`releasepilot/eligibility.py`) reads the checkpoint, the approvals ledger and the report. A refusal writes nothing and never reaches the browser or the broker. It narrows what `verify` accepts; it is not an authorization system.
+- **Backup helper.** The copy container is network-less, mounts the volume read-only and holds only CHOWN and DAC_OVERRIDE. Those capabilities are needed to write into your private staging directory and hand the three named files back; they are scoped to that bind mount. The staged copy is private and removed. This is verified by offline tests with a simulated engine; **real-Docker behaviour is pending acceptance on WSL.**
+- **Residual crash windows (unchanged).** SQLite and Docker commit independently: a process that dies after the ledger claim but before the engine call is reported `unconfirmed` (never retried); one that dies after the engine call but before the acknowledgement is reported `recovered_unattributed` or `unconfirmed` depending on what a read-only look can show. There is no exactly-once guarantee for external execution.
+- **Backup window.** Writes made after the stack is stopped and before the copy cannot exist; writes made before the stop are in the volume. A power loss during the copy leaves the volume intact and no backup file.

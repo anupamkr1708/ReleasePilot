@@ -245,3 +245,19 @@ def test_live_changed_target_identity_does_not_execute(live):
     d = asyncio.run(workflow.invoke(rid, None, "approved"))
     assert engine.starts == [] and d["remediation"]["outcome"] == "not_executed"
     assert d["recovery"] == "not_executed"
+
+
+def test_live_process_death_after_the_claim_reconciles_read_only_and_never_redispatches(live):
+    """1.3 P0.3: the claim is committed, the process dies before the engine call. A fresh process must
+    look, not write: the target is still stopped, so what ran cannot be established."""
+    engine, journeys, outage, healthy = live
+    journeys += [outage, healthy]
+    d = asyncio.run(workflow.new("standard"))
+    rid = d["run"]
+    ledger.decide(rid, "approved")
+    assert ledger.claim(rid, ledger.get(rid)["proposal"]) == "execute"  # ...and the process dies here
+    d = asyncio.run(workflow.invoke(rid, None, "approved"))
+    assert engine.starts == [], "no engine write from the recovering process"
+    assert d["remediation"]["result"] == "unconfirmed_previous_attempt" and d["remediation"]["outcome"] == "unconfirmed"
+    assert d["recovery"] == "remediation_unconfirmed" and d["remediation"]["attributed"] is False
+    assert ledger.get(rid)["dispatches"] == 1
