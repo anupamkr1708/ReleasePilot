@@ -1,9 +1,15 @@
 {
-  "schema_version": "1",
+  "schema_version": "2",
   "target": {
     "id": "inventory-local",
     "name": "Stockroom reservations",
-    "environment": "local"
+    "environment": "local",
+    "instance": "inventory-template",
+    "allowed_effects": [
+      "read_only",
+      "test_write",
+      "remediation_write"
+    ]
   },
   "connection": {
     "base_url": "http://127.0.0.1:8771",

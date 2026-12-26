@@ -372,6 +372,26 @@
       "TargetInfo": {
         "additionalProperties": false,
         "properties": {
+          "instance": {
+            "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$",
+            "title": "Instance",
+            "type": "string"
+          },
+          "allowed_effects": {
+            "items": {
+              "enum": [
+                "read_only",
+                "test_write",
+                "destructive_test_write",
+                "remediation_write"
+              ],
+              "type": "string"
+            },
+            "maxItems": 4,
+            "minItems": 1,
+            "title": "Allowed Effects",
+            "type": "array"
+          },
           "id": {
             "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$",
             "title": "Id",
@@ -395,6 +415,8 @@
           }
         },
         "required": [
+          "instance",
+          "allowed_effects",
           "id",
           "name",
           "environment"
@@ -406,7 +428,7 @@
     "additionalProperties": false,
     "properties": {
       "schema_version": {
-        "const": "1",
+        "const": "2",
         "title": "Schema Version",
         "type": "string"
       },
@@ -591,6 +613,39 @@
         "title": "Correlation",
         "type": "object"
       },
+      "Link": {
+        "additionalProperties": false,
+        "properties": {
+          "table": {
+            "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,63}$",
+            "title": "Table",
+            "type": "string"
+          },
+          "primary": {
+            "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,63}$",
+            "title": "Primary",
+            "type": "string"
+          },
+          "foreign": {
+            "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,63}$",
+            "title": "Foreign",
+            "type": "string"
+          },
+          "fingerprint": {
+            "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,63}$",
+            "title": "Fingerprint",
+            "type": "string"
+          }
+        },
+        "required": [
+          "table",
+          "primary",
+          "foreign",
+          "fingerprint"
+        ],
+        "title": "Link",
+        "type": "object"
+      },
       "Locator": {
         "additionalProperties": false,
         "description": "Exact accessible role plus either an exact name or a declared name template.\n\nThere is no fuzzy, substring or keyword form. Zero or several matches abstain.",
@@ -640,6 +695,142 @@
           "role"
         ],
         "title": "Locator",
+        "type": "object"
+      },
+      "Mutation": {
+        "additionalProperties": false,
+        "properties": {
+          "path": {
+            "title": "Path",
+            "type": "string"
+          },
+          "payload": {
+            "minProperties": 1,
+            "patternProperties": {
+              "^[A-Za-z][A-Za-z0-9_-]{0,63}$": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "integer"
+                  }
+                ]
+              }
+            },
+            "title": "Payload",
+            "type": "object"
+          },
+          "key_header": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Key Header"
+          },
+          "proof": {
+            "$ref": "#/$defs/Proof"
+          }
+        },
+        "required": [
+          "path",
+          "payload",
+          "proof"
+        ],
+        "title": "Mutation",
+        "type": "object"
+      },
+      "Proof": {
+        "additionalProperties": false,
+        "properties": {
+          "database": {
+            "pattern": "^[A-Za-z][A-Za-z0-9_-]*[.]sqlite$",
+            "title": "Database",
+            "type": "string"
+          },
+          "table": {
+            "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,63}$",
+            "title": "Table",
+            "type": "string"
+          },
+          "key": {
+            "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,63}$",
+            "title": "Key",
+            "type": "string"
+          },
+          "document": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,63}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Document"
+          },
+          "link": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/Link"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "identity": {
+            "minProperties": 1,
+            "patternProperties": {
+              "^[A-Za-z_][A-Za-z0-9_]{0,63}$": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "integer"
+                  }
+                ]
+              }
+            },
+            "title": "Identity",
+            "type": "object"
+          },
+          "invariants": {
+            "minProperties": 1,
+            "patternProperties": {
+              "^[A-Za-z_][A-Za-z0-9_]{0,63}$": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "integer"
+                  }
+                ]
+              }
+            },
+            "title": "Invariants",
+            "type": "object"
+          }
+        },
+        "required": [
+          "database",
+          "table",
+          "key",
+          "identity",
+          "invariants"
+        ],
+        "title": "Proof",
         "type": "object"
       },
       "ResponseExpectation": {
@@ -703,15 +894,21 @@
             "default": null,
             "title": "Value"
           },
-          "side_effect": {
-            "default": false,
-            "title": "Side Effect",
-            "type": "boolean"
+          "effect": {
+            "enum": [
+              "read_only",
+              "test_write",
+              "destructive_test_write",
+              "remediation_write"
+            ],
+            "title": "Effect",
+            "type": "string"
           }
         },
         "required": [
           "action",
-          "target"
+          "target",
+          "effect"
         ],
         "title": "Step",
         "type": "object"
@@ -809,8 +1006,24 @@
     },
     "additionalProperties": false,
     "properties": {
+      "navigation_effect": {
+        "const": "read_only",
+        "title": "Navigation Effect",
+        "type": "string"
+      },
+      "mutation": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/Mutation"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null
+      },
       "schema_version": {
-        "const": "1",
+        "const": "2",
         "title": "Schema Version",
         "type": "string"
       },
@@ -872,7 +1085,7 @@
           "$ref": "#/$defs/Step"
         },
         "maxItems": 40,
-        "minItems": 1,
+        "minItems": 0,
         "title": "Steps",
         "type": "array"
       },
@@ -904,6 +1117,7 @@
       }
     },
     "required": [
+      "navigation_effect",
       "schema_version",
       "id",
       "version",

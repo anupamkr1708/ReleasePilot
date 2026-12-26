@@ -47,7 +47,7 @@ class Context:
     scenario_id: str
     correlation_id: str | None
     values: Mapping[str, str]
-    pin: Pinned
+    pin: Pinned | None
     workspace: Path | None
     max_bytes: int
     timeout: float
@@ -98,6 +98,8 @@ async def fetch(
 
 class RestReadOnly:
     async def collect(self, ref: str, source: RestSource, context: Context) -> Evidence:
+        if context.pin is None:
+            raise EngineError("network_denied", "observation has no transport")
         path = render(source.path, context.values, url=True)
         provenance: dict[str, Any] = {"method": "GET", "origin": str(context.pin.origin), "path": path}
 
@@ -194,5 +196,9 @@ def project(item: Evidence, pointers: set[str]) -> Evidence:
     """Keep only asserted values, so reports do not accumulate unrelated records."""
     if item.payload is None or item.ref == "ui" or item.ref.startswith("response:"):
         return item
-    kept = {p or "/": value_at(item.payload, p) for p in sorted(pointers) if present(item.payload, p)}
+    kept = {}
+    for pointer in sorted(pointers):
+        if present(item.payload, pointer):
+            v = value_at(item.payload, pointer)
+            kept[pointer or "/"] = len(v) if isinstance(v, (dict, list)) else v
     return item.model_copy(update={"payload": kept})

@@ -35,7 +35,8 @@ def create_app(workspace: Path, fault: str = "") -> FastAPI:
         db.execute("CREATE TABLE IF NOT EXISTS stock (sku TEXT PRIMARY KEY, available INTEGER NOT NULL)")
         db.execute(
             "CREATE TABLE IF NOT EXISTS reservations "
-            "(reference TEXT PRIMARY KEY, sku TEXT NOT NULL, units INTEGER NOT NULL)"
+            "(reference TEXT PRIMARY KEY, sku TEXT NOT NULL, units INTEGER NOT NULL, "
+            "requested_units INTEGER NOT NULL)"
         )
         db.execute("INSERT OR IGNORE INTO stock VALUES ('WID-001', 40), ('GAD-002', 12)")
 
@@ -59,7 +60,9 @@ def create_app(workspace: Path, fault: str = "") -> FastAPI:
         units = body.units * rules()["units_multiplier"]
         with closing(connect()) as db, db:
             if fault != "drop_write":
-                db.execute("INSERT INTO reservations VALUES (?,?,?)", (body.reference, body.sku, units))
+                db.execute(
+                    "INSERT INTO reservations VALUES (?,?,?,?)", (body.reference, body.sku, units, body.units)
+                )
                 db.execute("UPDATE stock SET available = available - ? WHERE sku = ?", (units, body.sku))
             left = db.execute("SELECT available FROM stock WHERE sku = ?", (body.sku,)).fetchone()[0]
         shown = body.units + 1 if fault == "ui_wrong" else body.units

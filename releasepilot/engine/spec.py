@@ -1,4 +1,4 @@
-"""Versioned target profiles and scenario contracts (schema_version "1").
+"""Versioned target profiles and scenario contracts (schema_version "2").
 
 Files are JSON. Unknown fields and duplicate keys are errors, so a typo never silently
 becomes "no check". Cross-reference rules below reject contracts that could report a
@@ -18,7 +18,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_valida
 
 from .errors import ConfigError
 
-SCHEMA_VERSION = "1"
+SCHEMA_VERSION = "2"
 MAX_FILE_BYTES = 65_536
 
 Identifier = Annotated[str, Field(pattern=r"^[A-Za-z][A-Za-z0-9_-]{0,63}$")]
@@ -38,7 +38,12 @@ class Model(BaseModel):
 # ---------------------------------------------------------------- profile
 
 
+Effect = Literal["read_only", "test_write", "destructive_test_write", "remediation_write"]
+
+
 class TargetInfo(Model):
+    instance: Identifier
+    allowed_effects: list[Effect] = Field(min_length=1, max_length=4)
     id: Identifier
     name: str = Field(min_length=1, max_length=120)
     environment: Literal["local", "test", "staging", "production"]
@@ -124,7 +129,7 @@ class ScenarioRef(Model):
 
 
 class Profile(Model):
-    schema_version: Literal["1"]
+    schema_version: Literal["2"]
     target: TargetInfo
     connection: Connection
     budgets: Budgets = Field(default_factory=Budgets)
@@ -161,6 +166,8 @@ class Locator(Model):
             raise ValueError("a locator needs exactly one of name or template")
         if self.template is not None:
             holes = PLACEHOLDER.findall(self.template)
+            if len(set(holes)) != len(holes) or not all(h.isidentifier() for h in holes):
+                raise ValueError("template captures need unique identifiers")
             if holes != [f.name for f in self.fields] or not holes:
                 raise ValueError("template placeholders must equal fields, in order")
         elif self.fields:
@@ -172,7 +179,11 @@ class Step(Model):
     action: Literal["select", "fill", "click", "wait_for"]
     target: Locator
     value: str | None = Field(default=None, max_length=128)
-    side_effect: bool = False
+    effect: Effect
+
+    @property
+    def side_effect(self) -> bool:
+        return self.effect != "read_only"
 
     @model_validator(mode="after")
     def shape(self) -> Step:
@@ -247,8 +258,34 @@ class Correlation(Model):
     # Otherwise a fill step uses the literal value "{correlation_id}".
 
 
+class Link(Model):
+    table: SqlName
+    primary: SqlName
+    foreign: SqlName
+    fingerprint: SqlName
+
+
+class Proof(Model):
+    database: str = Field(pattern=r"^[A-Za-z][A-Za-z0-9_-]*[.]sqlite$")
+    table: SqlName
+    key: SqlName
+    document: SqlName | None = None
+    link: Link | None = None
+    identity: dict[SqlName, str | int] = Field(min_length=1)
+    invariants: dict[SqlName, str | int] = Field(min_length=1)
+
+
+class Mutation(Model):
+    path: str
+    payload: dict[Identifier, str | int] = Field(min_length=1)
+    key_header: Identifier | None = None
+    proof: Proof
+
+
 class Scenario(Model):
-    schema_version: Literal["1"]
+    navigation_effect: Literal["read_only"]
+    mutation: Mutation | None = None
+    schema_version: Literal["2"]
     id: Identifier
     version: Version
     objective: str = Field(min_length=1, max_length=500)
@@ -257,7 +294,7 @@ class Scenario(Model):
     entry: str = "/"
     correlation: Correlation = Field(default_factory=Correlation)
     preconditions: list[Assertion] = Field(default_factory=list, max_length=16)
-    steps: list[Step] = Field(min_length=1, max_length=40)
+    steps: list[Step] = Field(min_length=0, max_length=40)
     ui_fields: dict[Identifier, UiField] = Field(default_factory=dict)
     responses: list[ResponseExpectation] = Field(default_factory=list, max_length=8)
     assertions: list[Assertion] = Field(min_length=1, max_length=40)
@@ -277,6 +314,9 @@ class Target:
     scenarios: dict[str, Scenario]
     sha256: str  # over the profile and every referenced contract
 
+    profile_digest: str
+    scenario_digests: dict[str, str]
+
     def scenario(self, scenario_id: str) -> Scenario:
         if scenario_id not in self.scenarios:
             raise ConfigError("unknown_scenario", f"{scenario_id!r} is not declared by this profile")
@@ -286,7 +326,7 @@ class Target:
 def inside(root: Path, relative: str) -> Path:
     """A regular, non-symlinked path below root. The file itself need not exist."""
     part = Path(relative)
-    if part.is_absolute() or ".." in part.parts or not part.parts:
+    if part.anchor or ".." in part.parts or not part.parts:
         raise ConfigError("path_outside_root", f"{relative!r} must be a plain relative path")
     current = root
     for name in part.parts:
@@ -321,7 +361,7 @@ def _read(path: Path, kind: str) -> tuple[dict[str, Any], bytes]:
     if version != SCHEMA_VERSION:
         raise ConfigError(
             "unsupported_schema_version",
-            f"{path} declares schema_version {version!r}; this build reads {SCHEMA_VERSION!r}",
+            f"{path} uses schema {version!r}. Migrate to v2 with instance, effects and proof bindings",
         )
     return doc, data
 
@@ -341,6 +381,7 @@ def load(profile_path: Path | str) -> Target:
     root = path.parent
     digest = hashlib.sha256(data)
     scenarios: dict[str, Scenario] = {}
+    digests: dict[str, str] = {}
     for ref in profile.scenario_contracts:
         file = inside(root, ref.file)
         sdoc, sdata = _read(file, "scenario")
@@ -352,9 +393,10 @@ def load(profile_path: Path | str) -> Target:
             raise ConfigError("scenario_identity", f"scenario {ref.id!r} is duplicated or misnamed")
         _cross_check(profile, scenario)
         scenarios[ref.id] = scenario
+        digests[ref.id] = hashlib.sha256(sdata).hexdigest()
         digest.update(b"\0" + sdata)
     _check_remediations(profile, root, scenarios)
-    return Target(root, profile, scenarios, digest.hexdigest())
+    return Target(root, profile, scenarios, digest.hexdigest(), hashlib.sha256(data).hexdigest(), digests)
 
 
 def _require(condition: bool, code: str, message: str) -> None:
@@ -380,6 +422,7 @@ def _path(value: str, where: str) -> None:
 
 
 def _pointer(value: str, where: str) -> None:
+    _require(not re.search(r"~(?![01])", value), "invalid_pointer", where)
     _require(value == "" or value.startswith("/"), "invalid_pointer", f"{where}: use a JSON Pointer")
 
 
@@ -437,12 +480,29 @@ def _cross_check(profile: Profile, scenario: Scenario) -> None:
                 _local_refs_only(a.expected)
                 _check_schema(a.expected, where)
 
+    if profile.health:
+        _path(profile.health.path, "health")
+        _pointer(profile.health.pointer, "health")
+    for assertion in scenario.assertions:
+        secondary = assertion.expected_from
+        if secondary and secondary.evidence == "ui":
+            secondary_field = (secondary.pointer or "").split("/")[1:2]
+            _require(
+                bool(secondary_field and secondary_field[0] in scenario.ui_fields), "unknown_ui_field", name
+            )
     for index, step in enumerate(scenario.steps):
         if step.value is not None:
             _placeholders(step.value, scenario, f"{name}.steps.{index}")
     for source in profile.evidence_sources:
         template = source.path if isinstance(source, RestSource) else source.key
         used = {a.evidence.removeprefix("before:") for a in scenario.preconditions + scenario.assertions}
+        used.update(
+            a.expected_from.evidence.removeprefix("before:")
+            for a in scenario.preconditions + scenario.assertions
+            if a.expected_from and a.expected_from.evidence
+        )
+        if isinstance(source, RestSource) and source.absent:
+            _pointer(source.absent.pointer, source.id)
         if source.id in used:
             _placeholders(template, scenario, f"source {source.id}")
         if isinstance(source, RestSource):
@@ -454,6 +514,11 @@ def _cross_check(profile: Profile, scenario: Scenario) -> None:
         "no_independent_evidence",
         f"{name}: at least one assertion must read a source other than the browser",
     )
+    for check in scenario.preconditions:
+        if check.expected_from and check.expected_from.evidence:
+            other = sources[check.expected_from.evidence[7:]]
+            template = other.path if isinstance(other, RestSource) else other.key
+            _require("{correlation_id}" not in template, "correlated_precondition", name)
     for a in scenario.preconditions:
         looked_up = sources[a.evidence[7:]]
         text = looked_up.path if isinstance(looked_up, RestSource) else looked_up.key
@@ -493,6 +558,68 @@ def _cross_check(profile: Profile, scenario: Scenario) -> None:
             filled = next(i for i, s in enumerate(scenario.steps) if s.value == "{correlation_id}")
             _require(filled < first_write, "late_correlation", f"{name}: fill the id before writing")
 
+    permissions = set(profile.target.allowed_effects)
+    if profile.target.environment == "production":
+        _require(permissions == {"read_only"}, "production_write_refused", name)
+    for rule in scenario.assertions:
+        pairs = [(rule.evidence, rule.pointer)]
+        if rule.expected_from and rule.expected_from.evidence:
+            pairs.append((rule.expected_from.evidence, rule.expected_from.pointer or ""))
+        for reference, pointer in pairs:
+            if reference.startswith("response:"):
+                _require(pointer in {"/count", "/status"}, "unsupported_response_field", name)
+    _require("read_only" in permissions, "read_denied", name)
+    if profile.remediations:
+        _require("remediation_write" in permissions, "repair_denied", name)
+    writes = [step for step in scenario.steps if step.side_effect]
+    mutation = scenario.mutation
+    if not writes:
+        _require(not scenario.steps and mutation is None, "interactive_read_refused", name)
+        _require(not scenario.responses and not scenario.ui_fields, "browser_required", name)
+        _require(
+            not profile.health and all(isinstance(s, SqliteSource) for s in sources.values()),
+            "unsupported_observer",
+            name,
+        )
+        return
+    _require(len(writes) == 1, "multiple_writes", name)
+    _require(writes[0].effect == "test_write" and "test_write" in permissions, "effect_denied", name)
+    if mutation is None or not profile.workspace_env:
+        raise ConfigError("missing_binding", "write needs payload, workspace and proof")
+    _path(mutation.path, name)
+    _require(
+        len(scenario.responses) == 1
+        and scenario.responses[0].method == "POST"
+        and scenario.responses[0].path == mutation.path,
+        "mutation_route",
+        name,
+    )
+    _require(
+        any(
+            a.evidence.startswith("response:")
+            and a.pointer == "/status"
+            and a.op == "equals"
+            and type(a.expected) is int
+            and 200 <= a.expected < 300
+            for a in scenario.assertions
+        ),
+        "status_required",
+        name,
+    )
+    proof = mutation.proof
+    _require(not (proof.link and proof.document), "unsupported_proof", name)
+    _require(not set(proof.identity).intersection(proof.invariants), "conflicting_proof", name)
+    _require(
+        (mutation.key_header is not None) != ("{correlation_id}" in mutation.payload.values()),
+        "key_binding",
+        name,
+    )
+    for value in [*mutation.payload.values(), *proof.identity.values(), *proof.invariants.values()]:
+        if isinstance(value, str):
+            _placeholders(value, scenario, name)
+    if proof.document:
+        _require(proof.identity.get(proof.key) == "{correlation_id}", "key_binding", name)
+
 
 def _check_schema(schema: dict[str, Any], where: str) -> None:
     from jsonschema import Draft202012Validator
@@ -521,7 +648,7 @@ def _check_remediations(profile: Profile, root: Path, scenarios: dict[str, Scena
         _require(inside(root, item.artifact).is_file(), "artifact_missing", item.artifact)
         part = Path(item.target_file)
         _require(
-            not part.is_absolute() and ".." not in part.parts and bool(part.parts),
+            not part.anchor and ".." not in part.parts and bool(part.parts),
             "path_outside_root",
             f"{item.target_file!r} must be relative to the workspace",
         )

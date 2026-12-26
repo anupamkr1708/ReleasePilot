@@ -27,7 +27,9 @@ def register(subparsers: Any) -> None:
     s = sub.add_parser("verify")
     s.add_argument("profile")
     s.add_argument("scenario")
-    for verb in ("show", "approve", "reject", "execute", "reconcile", "reverify"):
+    s.add_argument("--grant", required=True, help="pre-issued single-use operator grant ID")
+    sub.add_parser("pending", help="list unresolved business runs")
+    for verb in ("observe", "show", "approve", "reject", "execute", "reconcile", "reverify"):
         s = sub.add_parser(verb)
         s.add_argument("run_id")
         if verb == "approve":
@@ -67,11 +69,16 @@ async def _dispatch(a: argparse.Namespace) -> int:
         )
         return EXIT_OK
     service = Service(home())
+    if a.target_cmd == "pending":
+        print(json.dumps(service.unfinished))
+        return EXIT_OK
     if a.target_cmd == "purge":
         print(json.dumps({"removed": service.purge(a.older_than_days)}))
         return EXIT_OK
     if a.target_cmd == "verify":
-        document = await service.verify(a.profile, a.scenario)
+        document = await service.verify(a.profile, a.scenario, grant_id=a.grant)
+    elif a.target_cmd == "observe":
+        document = service.reconcile_business(a.run_id)
     elif a.target_cmd == "show":
         document = service.report(a.run_id)
     elif a.target_cmd == "approve":
@@ -90,6 +97,8 @@ async def _dispatch(a: argparse.Namespace) -> int:
         print(reports.summary(document))
     if a.target_cmd == "verify":
         return exit_code(document)
+    if a.target_cmd == "observe":
+        return EXIT_OK if document["original_verification"]["verdict"] == "pass" else EXIT_INCONCLUSIVE
     if a.target_cmd in ("execute", "reverify"):
         return EXIT_OK if document["recovery"] in ("succeeded", "recovered_unattributed") else EXIT_INCIDENT
     return EXIT_OK

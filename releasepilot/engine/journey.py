@@ -11,13 +11,14 @@ import asyncio
 import json
 import os
 import re
-import secrets
 import time
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlencode, urlsplit
+
+import httpx
 
 from . import evidence as sources
 from . import incidents
@@ -25,6 +26,7 @@ from .assertions import AssertionResult, Evidence, evaluate, present, same, valu
 from .browser import Browser, Session
 from .errors import EngineError, PolicyError
 from .netpolicy import Pinned, Resolver, origin_of, pin, system_resolver
+from .permissions import Grant
 from .snapshot import Node, Page
 from .spec import Assertion, Locator, Scenario, Step, Target, UiField
 
@@ -107,14 +109,18 @@ class Journey:
         scenario: Scenario,
         run_id: str,
         *,
-        browser: Browser,
+        browser: Browser | None,
+        grant: Grant,
+        claim: Callable[[dict[str, Any]], None],
+        revalidate: Callable[[Grant], None],
         resolver: Resolver = system_resolver,
         environ: Mapping[str, str] = os.environ,
     ) -> None:
         self.target, self.scenario, self.run_id = target, scenario, run_id
         self.browser, self.resolver, self.environ = browser, resolver, environ
         self.budgets = target.profile.budgets
-        self.correlation_id = "rp_" + secrets.token_urlsafe(18)
+        self.grant, self.claim, self.revalidate = grant, claim, revalidate
+        self.correlation_id = grant.key
         self.values = {"correlation_id": self.correlation_id} | {
             f"input.{k}": v for k, v in scenario.inputs.items()
         }
@@ -134,7 +140,7 @@ class Journey:
             scenario_id=self.scenario.id,
             correlation_id=correlation,
             values=self.values,
-            pin=self.pins[0],
+            pin=self.pins[0] if self.pins else None,
             workspace=workspace_of(self.target, self.environ),
             max_bytes=self.budgets.evidence_bytes,
             timeout=min(self.budgets.tool_seconds, 5),
@@ -156,6 +162,14 @@ class Journey:
         return out
 
     async def healthy(self) -> str | None:
+        if self.scenario.mutation:
+            try:
+                status, body = await sources.fetch(self.pins[0], "/.well-known/rp-instance", {}, 4096, 3)
+                if status != 200 or json.loads(body) != {"instance": self.grant.instance[1:]}:
+                    return "health_check_failed"
+            except (ValueError, EngineError, httpx.HTTPError) as exc:
+                self.trace.add("instance_unavailable", error=type(exc).__name__)
+                return "target_unreachable"
         health = self.target.profile.health
         if health is None:
             return None
@@ -213,6 +227,11 @@ class Journey:
                 self.spend()
                 value = sources.render(step.value, self.values) if step.value is not None else ""
                 if step.side_effect:
+                    if self.writes_dispatched or index != self.grant.step:
+                        raise Stop("invalid_dispatch")
+                    self.claim(self.baseline)
+                    self.revalidate(self.grant)
+                    self.grant.check_time()
                     self.writes_dispatched += 1
                     self.trace.add("write_dispatch", step=index)
                 try:
@@ -303,6 +322,8 @@ class Journey:
         stop: str | None = None
         deadline = asyncio.timeout(self.budgets.journey_seconds)
         try:
+            if self.browser is None:
+                raise Stop("interactive_read_refused")
             async with deadline, self.browser.open(self.pins, self.budgets.tool_seconds) as session:
                 try:
                     self.spend()
@@ -336,7 +357,16 @@ class Journey:
 
     async def run(self) -> dict[str, Any]:
         profile, scenario = self.target.profile, self.scenario
-        self.pins = pin(profile.connection, profile.target.environment, self.resolver)
+        self.revalidate(self.grant)
+        self.grant.check_time()
+        if scenario.mutation:
+            # Only an operator-controlled disposable loopback transport is supported.
+            self.pins = pin(profile.connection, "local", self.resolver)
+            if len(self.pins) != 1 or self.pins[0].address != "127.0.0.1":
+                raise PolicyError("unsupported_session", "an isolated loopback instance is required")
+        else:
+            # An observation has no network capability. Only SQLite sources can compile here.
+            self.pins = []
         self.trace.add("destinations_pinned", origins=[str(p.origin) for p in self.pins])
         results: list[AssertionResult] = []
         stop = await self.healthy()
@@ -353,7 +383,21 @@ class Journey:
             for ref in self.refs(scenario.assertions):
                 if ref.startswith("before:") and ref not in self.evidence:
                     await self.collect(ref, ref[7:], None)
-            stop = await self.drive()
+            self.baseline = {
+                "preconditions": results_before,
+                "inputs": scenario.inputs,
+                "before": {
+                    ref: {
+                        a.pointer: value_at(item.payload, a.pointer)
+                        for a in scenario.preconditions
+                        if a.evidence == ref
+                    }
+                    for ref, item in self.evidence.items()
+                    if ref.startswith("before:")
+                },
+            }
+            if scenario.mutation:
+                stop = await self.drive()
             # A journey that stopped before writing has nothing to assert against.
             if stop is None or self.writes_dispatched:
                 for ref in self.refs(scenario.assertions):

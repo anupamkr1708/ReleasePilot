@@ -33,6 +33,6 @@ def proposed(tmp_path):
 
     with target("inventory", tmp_path, defect=True) as running:
         s, _ = service(tmp_path, running, "inventory")
-        report = run(s.verify(running.profile, "reserve-widgets"))
+        report = run(running.verify(s, "reserve-widgets"))
         assert report["approval"]["state"] == "proposed"
         yield s, running, report

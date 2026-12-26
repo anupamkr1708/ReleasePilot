@@ -31,6 +31,7 @@ sys.path.insert(0, str(ROOT))
 
 from releasepilot.engine.errors import Refused  # noqa: E402
 from releasepilot.engine.service import Service  # noqa: E402
+from releasepilot.engine.spec import load  # noqa: E402
 from targets.harness import target  # noqa: E402
 
 DEFECT = {"functional_regression", "failed_request", "service_unavailable"}
@@ -115,7 +116,7 @@ async def run_case(case: Case, directory: Path) -> dict:
 
 async def measure(case: Case, directory: Path, running, began: float) -> dict:
     service = Service(directory / "state", environ=running.environ)
-    report = await service.verify(running.profile, case.scenario)
+    report = await running.verify(service, case.scenario, review=load(running.profile).sha256)
     writes = stored_writes(running.workspace)
     row = {
         "case": case.id,
@@ -143,7 +144,9 @@ async def measure(case: Case, directory: Path, running, began: float) -> dict:
         except Refused:
             row["replay_refused"] = True
         # A second proposal whose base changes after approval must not execute.
-        stale = await probe_stale(service, case, running)
+        with target(case.app, directory / "stale", defect=True) as isolated:
+            probe = Service(directory / "stale/state", environ=isolated.environ)
+            stale = await probe_stale(probe, case, isolated)
         row["stale_approval_refused"] = stale
     elif case.repair:
         row["recovery"] = "no_proposal"
@@ -155,7 +158,7 @@ async def probe_stale(service: Service, case: Case, running) -> bool | None:
     stem = {"inventory": "rules", "billing": "pricing"}[case.app]
     live = running.workspace / f"{stem}.json"
     live.write_bytes((running.profile.parent / f"reviewed/{stem}.seeded.json").read_bytes())
-    report = await service.verify(running.profile, case.scenario)
+    report = await running.verify(service, case.scenario, review=load(running.profile).sha256)
     if not report["proposal"]:
         return None
     service.approve(report["run_id"], report["proposal"]["digest"], "evaluation")

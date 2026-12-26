@@ -10,15 +10,30 @@ from __future__ import annotations
 import json
 import sqlite3
 import time
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from .errors import Refused
 from .evidence import now
+from .permissions import Grant
 
-SCHEMA = 1
+SCHEMA = 2
+State = Literal["prepared", "dispatch_intent", "unknown", "confirmed_committed", "confirmed_not_executed"]
+JOURNAL = """
+CREATE TABLE permissions(id TEXT PRIMARY KEY,operation_id TEXT NOT NULL UNIQUE,body TEXT NOT NULL,
+  bound TEXT UNIQUE,spent TEXT);
+CREATE TABLE business(run_id TEXT PRIMARY KEY REFERENCES runs(run_id) ON DELETE CASCADE,
+  operation_id TEXT NOT NULL UNIQUE REFERENCES permissions(operation_id),
+  permission_id TEXT NOT NULL UNIQUE REFERENCES permissions(id),scope TEXT NOT NULL,key TEXT NOT NULL,
+  state TEXT NOT NULL CHECK(state IN ('prepared','dispatch_intent','unknown',
+  'confirmed_committed','confirmed_not_executed')),created TEXT NOT NULL,
+  baseline TEXT,receipt TEXT,observation TEXT,UNIQUE(scope,key));
+CREATE TABLE business_events(seq INTEGER PRIMARY KEY AUTOINCREMENT,
+  run_id TEXT NOT NULL REFERENCES business(run_id) ON DELETE CASCADE,
+  state TEXT NOT NULL, reason TEXT NOT NULL, at TEXT NOT NULL);
+"""
 TRANSITIONS: dict[str, frozenset[str]] = {
     "proposed": frozenset({"approved", "rejected", "expired", "invalidated"}),
     "approved": frozenset({"claimed", "rejected", "expired", "invalidated"}),
@@ -55,6 +70,15 @@ class Store:
                 for statement in DDL.split(";"):
                     if statement.strip():
                         db.execute(statement)
+            if version in (0, 1):
+                for table in ("runs", "operations", "transitions", "verifications"):
+                    if not db.execute(
+                        "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (table,)
+                    ).fetchone():
+                        raise Refused("unknown_database", "incomplete v1 schema")
+                for statement in JOURNAL.split(";"):
+                    if statement.strip():
+                        db.execute(statement)
                 db.execute(f"PRAGMA user_version = {SCHEMA}")
             elif version != SCHEMA:
                 raise Refused("unsupported_state_version", f"database is version {version}")
@@ -65,6 +89,14 @@ class Store:
         db = sqlite3.connect(self.path, timeout=5, isolation_level=None)
         db.row_factory = sqlite3.Row
         try:
+            db.execute("PRAGMA synchronous = FULL")
+            if db.execute("PRAGMA journal_mode").fetchone()[0] not in {
+                "wal",
+                "delete",
+                "truncate",
+                "persist",
+            }:
+                raise Refused("unsafe_journal", "a durable SQLite journal is required")
             db.execute("PRAGMA foreign_keys = ON")
             db.execute("BEGIN IMMEDIATE")
             try:
@@ -76,22 +108,149 @@ class Store:
         finally:
             db.close()
 
-    def create_run(
-        self, record: dict[str, Any], profile_path: Path, operation: dict[str, Any] | None
-    ) -> None:
-        """The run and its proposal appear together or not at all."""
+    def issue(self, grant: Grant) -> None:
+        """Only the trusted fixture operator or a reviewed observation adapter calls this."""
+        if not isinstance(grant, Grant):
+            raise Refused("wrong_authority", "expected a business operation grant")
         with self.transaction() as db:
+            grant.check_time()
+            db.execute(
+                "INSERT INTO permissions VALUES (?, ?, ?, NULL, NULL)",
+                (grant.grant_id, grant.operation_id, grant.model_dump_json()),
+            )
+
+    def prepare(
+        self, grant_id: str, record: dict[str, Any], path: Path, validate: Callable[[Grant], None]
+    ) -> Grant:
+        run_id = record["run_id"]
+        with self.transaction() as db:
+            row = db.execute(
+                "SELECT body FROM permissions WHERE id=? AND bound IS NULL", (grant_id,)
+            ).fetchone()
+            if row is None:
+                raise Refused("grant_required", "a fresh operator permission is required")
+            grant = Grant.model_validate_json(row[0])
+            if grant.grant_id != grant_id:
+                raise Refused("binding_changed", "the permission identity differs")
+            validate(grant)
+            grant.check_time()
+            record.update(correlation_id=grant.key, operation_id=grant.operation_id)
             db.execute(
                 "INSERT INTO runs VALUES (?,?,?,?,?,?)",
-                (
-                    record["run_id"],
-                    record["target"]["id"],
-                    record["scenario"]["id"],
-                    str(profile_path),
-                    time.time(),
-                    json.dumps(record),
-                ),
+                (run_id, grant.target, grant.scenario, str(path), time.time(), json.dumps(record)),
             )
+            db.execute("UPDATE permissions SET bound=? WHERE id=? AND bound IS NULL", (run_id, grant_id))
+            db.execute(
+                "INSERT INTO business VALUES (?,?,?,?,?, 'prepared', ?, NULL, NULL, NULL)",
+                (run_id, grant.operation_id, grant_id, grant.scope, grant.key, now()),
+            )
+            self._event(db, run_id, "prepared", "bound")
+        return grant
+
+    @staticmethod
+    def _event(db: sqlite3.Connection, run_id: str, state: State, reason: str) -> None:
+        db.execute(
+            "INSERT INTO business_events(run_id,state,reason,at) VALUES (?,?,?,?)",
+            (run_id, state, reason, now()),
+        )
+
+    def dispatch(
+        self, run_id: str, grant: Grant, baseline: dict[str, Any], validate: Callable[[Grant], None]
+    ) -> None:
+        with self.transaction() as db:
+            validate(grant)
+            grant.check_time()
+            claimed = db.execute(
+                "UPDATE permissions SET spent=? WHERE id=? AND bound=? AND spent IS NULL AND body=?",
+                (now(), grant.grant_id, run_id, grant.model_dump_json()),
+            )
+            if grant.effect != "test_write" or claimed.rowcount != 1:
+                raise Refused("grant_spent", "permission is not available")
+            changed = db.execute(
+                "UPDATE business SET state='dispatch_intent', baseline=? WHERE run_id=? "
+                "AND state='prepared' AND operation_id=?",
+                (json.dumps(baseline), run_id, grant.operation_id),
+            )
+            if changed.rowcount != 1:
+                raise Refused("state_conflict", "the operation was already claimed")
+            self._event(db, run_id, "dispatch_intent", "claimed")
+
+    def finish(self, record: dict[str, Any], committed: bool) -> None:
+        run_id = record["run_id"]
+        with self.transaction() as db:
+            state = db.execute("SELECT state FROM business WHERE run_id=?", (run_id,)).fetchone()[0]
+            final: State
+            if state == "prepared":
+                final = "confirmed_not_executed"
+            elif state == "dispatch_intent":
+                final = "confirmed_committed" if committed else "unknown"
+            else:
+                raise Refused("state_conflict", "initial receipt already recorded")
+            receipt = {
+                k: record[k] for k in ("verdict", "reason_code", "writes_dispatched", "write_uncertain")
+            }
+            db.execute(
+                "UPDATE business SET state=?,receipt=? WHERE run_id=? AND state=?",
+                (final, json.dumps(receipt), run_id, state),
+            )
+            db.execute("UPDATE runs SET record=? WHERE run_id=?", (json.dumps(record), run_id))
+            self._event(db, run_id, final, record["reason_code"])
+
+    def pending(self) -> list[str]:
+        with self.transaction() as db:
+            return [
+                r[0]
+                for r in db.execute(
+                    "SELECT run_id FROM business WHERE state IN "
+                    "('prepared','dispatch_intent','unknown') ORDER BY created"
+                )
+            ]
+
+    def business(self, run_id: str) -> dict[str, Any] | None:
+        with self.transaction() as db:
+            row = db.execute(
+                "SELECT b.*,p.body,p.spent FROM business b JOIN permissions p "
+                "ON p.id=b.permission_id AND p.bound=b.run_id WHERE run_id=?",
+                (run_id,),
+            ).fetchone()
+            if not row:
+                return None
+            events = [
+                dict(r)
+                for r in db.execute("SELECT * FROM business_events WHERE run_id=? ORDER BY seq", (run_id,))
+            ]
+        data = dict(row)
+        data["grant"] = Grant.model_validate_json(data.pop("body"))
+        for field in ("baseline", "receipt", "observation"):
+            data[field] = json.loads(data[field]) if data[field] else None
+        return {**data, "events": events}
+
+    def observe(self, run_id: str, expected: State, result: dict[str, Any]) -> None:
+        """Called under the same exclusive run lock used throughout the original dispatch."""
+        final: State = expected
+        if expected == "prepared":
+            final = "confirmed_not_executed"
+        elif expected in {"dispatch_intent", "unknown"}:
+            final = "confirmed_committed" if result["committed"] else "unknown"
+        body = json.dumps(result)
+        with self.transaction() as db:
+            changed = db.execute(
+                "UPDATE business SET state=?,observation=? WHERE run_id=? AND state=?",
+                (final, body, run_id, expected),
+            )
+            if changed.rowcount != 1:
+                raise Refused("state_conflict", "concurrent observation")
+            db.execute("INSERT INTO verifications(run_id,body) VALUES (?,?)", (run_id, body))
+            self._event(db, run_id, final, result["reason_code"])
+
+    def propose(self, run_id: str, operation: dict[str, Any] | None, unavailable: str | None) -> None:
+        with self.transaction() as db:
+            row = db.execute("SELECT record FROM runs WHERE run_id=?", (run_id,)).fetchone()
+            record = json.loads(row[0])
+            record["proposal_unavailable"] = unavailable if record["verdict"] != "pass" else None
+            if operation and record["incident"]:
+                record["incident"]["actionable"] = True
+            db.execute("UPDATE runs SET record=? WHERE run_id=?", (json.dumps(record), run_id))
             if operation:
                 db.execute(
                     "INSERT INTO operations(run_id, approval_id, digest, body, state, expires) "
@@ -187,7 +346,9 @@ class Store:
                 r["run_id"]
                 for r in db.execute(
                     "SELECT r.run_id FROM runs r LEFT JOIN operations o USING (run_id) "
-                    "WHERE r.created < ? AND COALESCE(o.state,'') NOT IN ('approved','claimed')",
+                    "WHERE NOT EXISTS (SELECT 1 FROM business b WHERE b.run_id=r.run_id "
+                    "AND b.state IN ('prepared','dispatch_intent','unknown')) AND r.created < ? "
+                    "AND COALESCE(o.state,'') NOT IN ('approved','claimed')",
                     (cutoff,),
                 )
             ]

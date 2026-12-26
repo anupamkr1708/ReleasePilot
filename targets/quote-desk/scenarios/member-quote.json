@@ -1,5 +1,5 @@
 {
-  "schema_version": "1",
+  "schema_version": "2",
   "id": "member-quote",
   "version": "1",
   "severity": "high",
@@ -17,7 +17,8 @@
         "role": "combobox",
         "name": "Customer type"
       },
-      "value": "{input.customer}"
+      "value": "{input.customer}",
+      "effect": "read_only"
     },
     {
       "action": "click",
@@ -25,7 +26,7 @@
         "role": "button",
         "name": "Request quote"
       },
-      "side_effect": true
+      "effect": "test_write"
     }
   ],
   "ui_fields": {
@@ -100,5 +101,30 @@
         "pointer": "/quote/id"
       }
     }
-  ]
+  ],
+  "navigation_effect": "read_only",
+  "mutation": {
+    "path": "/api/quotes",
+    "payload": {
+      "customer": "{input.customer}"
+    },
+    "key_header": "Idempotency-Key",
+    "proof": {
+      "table": "quote_requests",
+      "key": "idem_key",
+      "link": {
+        "table": "quotes",
+        "foreign": "quote_id",
+        "primary": "id",
+        "fingerprint": "request_hash"
+      },
+      "identity": {
+        "customer": "{input.customer}"
+      },
+      "invariants": {
+        "amount": 90
+      },
+      "database": "quotes.sqlite"
+    }
+  }
 }

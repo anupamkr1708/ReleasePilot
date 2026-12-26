@@ -173,6 +173,8 @@ def evaluate(assertion: Assertion, evidence: dict[str, Evidence], correlation_id
             "lt": actual < expected,
             "lte": actual <= expected,
         }[op]
+    if isinstance(actual, (dict, list)):
+        actual = len(actual)
     return out(
         "passed" if ok else "failed", "ok" if ok else "assertion_failed", expected=expected, actual=actual
     )

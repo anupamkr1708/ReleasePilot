@@ -8,7 +8,7 @@ from typing import Any
 from .. import outcomes
 from ..files import atomic, save
 
-REPORT_SCHEMA = "releasepilot.engine.report/1"
+REPORT_SCHEMA = "releasepilot.engine.report/2"
 
 
 def compose(
@@ -17,6 +17,7 @@ def compose(
     history: list[dict[str, Any]],
     verifications: list[dict[str, Any]],
     action_outcomes: dict[str, str],
+    business: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     document: dict[str, Any] = {"schema": REPORT_SCHEMA, **record}
     document["proposal"] = None
@@ -46,6 +47,17 @@ def compose(
             )
         elif state == "rejected":
             document["recovery"] = "rejected"
+    document["historical_verdict"] = record["verdict"]
+    document["remediation_outcome"] = (
+        action_outcomes.get(operation["state"], "not_attempted") if operation else "not_attempted"
+    )
+    document["future_test"] = None
+    document["dispatch_outcome"] = business["state"] if business else "unproven_legacy"
+    document["original_verification"] = business["observation"] if business else None
+    document["dispatch_history"] = business["events"] if business else []
+    if business is None:
+        document["legacy_recovery"] = document["recovery"]
+        document["recovery"] = None
     return document
 
 
@@ -58,6 +70,7 @@ def summary(document: dict[str, Any]) -> str:
     ]
     if document["verdict"] == "inconclusive":
         lines.append("Inconclusive means no conclusion either way; it is not a pass.")
+    lines += [f"Dispatch: {document['dispatch_outcome']}", f"Remediation: {document['remediation_outcome']}"]
     if document["assertions"]:
         lines += ["", "## Assertions", ""]
         for a in document["assertions"]:

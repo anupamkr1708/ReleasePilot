@@ -1,5 +1,5 @@
 {
-  "schema_version": "1",
+  "schema_version": "2",
   "id": "starter-plan",
   "version": "1",
   "severity": "critical",
@@ -14,7 +14,8 @@
         "role": "textbox",
         "name": "Account ID"
       },
-      "value": "{input.account}"
+      "value": "{input.account}",
+      "effect": "read_only"
     },
     {
       "action": "fill",
@@ -22,21 +23,24 @@
         "role": "textbox",
         "name": "Purchase order reference"
       },
-      "value": "{correlation_id}"
+      "value": "{correlation_id}",
+      "effect": "read_only"
     },
     {
       "action": "click",
       "target": {
         "role": "radio",
         "name": "Starter"
-      }
+      },
+      "effect": "read_only"
     },
     {
       "action": "click",
       "target": {
         "role": "button",
         "name": "Review order"
-      }
+      },
+      "effect": "read_only"
     },
     {
       "action": "click",
@@ -44,7 +48,7 @@
         "role": "button",
         "name": "Confirm subscription"
       },
-      "side_effect": true
+      "effect": "test_write"
     }
   ],
   "ui_fields": {
@@ -148,5 +152,29 @@
       "op": "equals",
       "expected": "active"
     }
-  ]
+  ],
+  "navigation_effect": "read_only",
+  "mutation": {
+    "path": "/v1/subscriptions",
+    "payload": {
+      "account": "{input.account}",
+      "po_reference": "{correlation_id}",
+      "plan": "starter"
+    },
+    "proof": {
+      "table": "events",
+      "key": "po_reference",
+      "document": "body",
+      "identity": {
+        "account": "{input.account}",
+        "po_reference": "{correlation_id}",
+        "plan": "starter"
+      },
+      "invariants": {
+        "monthly_cents": 900,
+        "status": "active"
+      },
+      "database": "events.sqlite"
+    }
+  }
 }

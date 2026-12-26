@@ -70,6 +70,8 @@ releasepilot/releasepilot/engine/evidence.py
 releasepilot/releasepilot/engine/incidents.py
 releasepilot/releasepilot/engine/journey.py
 releasepilot/releasepilot/engine/netpolicy.py
+releasepilot/releasepilot/engine/original.py
+releasepilot/releasepilot/engine/permissions.py
 releasepilot/releasepilot/engine/remediation.py
 releasepilot/releasepilot/engine/report.py
 releasepilot/releasepilot/engine/service.py
@@ -97,6 +99,7 @@ releasepilot/scripts/backup_snapshot.py
 releasepilot/scripts/backup_verify.py
 releasepilot/scripts/compose_acceptance.sh
 releasepilot/scripts/engine
+releasepilot/scripts/evaluate_p0.py
 releasepilot/scripts/evaluate_targets.py
 releasepilot/scripts/inspect_run.py
 releasepilot/scripts/measure.py
@@ -160,6 +163,7 @@ releasepilot/tests/test_frontend.py
 releasepilot/tests/test_idempotency.py
 releasepilot/tests/test_journeys.py
 releasepilot/tests/test_outcomes.py
+releasepilot/tests/test_p0.py
 releasepilot/tests/test_publication.py
 releasepilot/tests/test_recovery.py
 releasepilot/tests/test_release_12.py

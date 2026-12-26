@@ -11,6 +11,7 @@ from releasepilot import cli
 from releasepilot.engine.errors import PreconditionFailed, Refused
 from releasepilot.engine.remediation import MAX_ARTIFACT_BYTES, ReviewedFile
 from releasepilot.engine.spec import load
+from releasepilot.files import home
 
 from .engine_support import run, service, target
 from .fake_browser import FakeBrowser
@@ -67,7 +68,7 @@ def test_an_unreviewed_base_gets_no_proposal(tmp_path):
     with target("inventory", tmp_path, defect=True) as running:
         (running.workspace / "rules.json").write_text('{"units_multiplier": 5}')
         s, _ = service(tmp_path, running, "inventory")
-        report = run(s.verify(running.profile, "reserve-widgets"))
+        report = run(running.verify(s, "reserve-widgets"))
     assert report["proposal"] is None and report["proposal_unavailable"] == "base_revision_not_reviewed"
     assert report["incident"]["actionable"] is False
 
@@ -75,7 +76,7 @@ def test_an_unreviewed_base_gets_no_proposal(tmp_path):
 def test_a_passing_run_cannot_be_approved(tmp_path):
     with target("inventory", tmp_path) as running:
         s, _ = service(tmp_path, running, "inventory")
-        report = run(s.verify(running.profile, "reserve-widgets"))
+        report = run(running.verify(s, "reserve-widgets"))
         refused("no_proposal", lambda: s.approve(report["run_id"], "0" * 64, "op"))
 
 
@@ -119,7 +120,7 @@ def test_reconcile_and_reverify_respect_the_run_lock(proposed):
 
 
 def test_a_verifier_that_fails_is_inconclusive_not_a_failed_repair(proposed):
-    s, _, report = proposed
+    s, running, report = proposed
     approve(s, report)
 
     class Broken:
@@ -127,9 +128,18 @@ def test_a_verifier_that_fails_is_inconclusive_not_a_failed_repair(proposed):
             raise RuntimeError("browser gone")
 
     s.browser = Broken()
+    real = s.adapters["apply_reviewed_file"].execute
+
+    def lose_source(*args):
+        receipt = real(*args)
+        (running.workspace / "state.sqlite").rename(running.workspace / "missing.sqlite")
+        return receipt
+
+    s.adapters["apply_reviewed_file"].execute = lose_source
     done = run(s.execute(report["run_id"]))
     assert done["approval"]["state"] == "succeeded"
     assert done["recovery"] == "verification_inconclusive"
+    assert done["original_verification"]["reason_code"] == "storage_unavailable"
 
 
 def test_recovery_cannot_be_verified_against_a_changed_contract(proposed):
@@ -160,20 +170,34 @@ def test_the_command_line_covers_the_whole_workflow(tmp_path, capsys, monkeypatc
         profile = str(running.profile)
         code, out, _ = command(capsys, "validate", profile)
         assert code == 0 and "reserve-widgets" in out
-        code, out, _ = command(capsys, "verify", profile, "reserve-widgets")
+        code, out, _ = command(
+            capsys,
+            "verify",
+            profile,
+            "reserve-widgets",
+            "--grant",
+            running.authorize(home(), "reserve-widgets"),
+        )
         assert code == 1 and "functional_regression" in out
         rid = re.search(r"Run `([0-9a-f-]{36})`", out)[1]
         digest = re.search(r"Digest: `([0-9a-f]{64})`", out)[1]
         assert command(capsys, "execute", rid)[0] == 2
         assert command(capsys, "approve", rid, "--digest", digest, "--operator", "me")[0] == 0
         code, out, _ = command(capsys, "execute", rid)
-        assert code == 0 and "Recovery: **succeeded**" in out and "attempt 1: pass" in out
-        assert command(capsys, "reverify", rid)[0] == 0
+        assert code == 1 and "Recovery: **failed**" in out and "attempt 1: functional_regression" in out
+        assert command(capsys, "reverify", rid)[0] == 1
         code, out, _ = command(capsys, "show", rid, "--json")
         assert json.loads(out)["approval"]["decided_by"] == "me"
         assert "nothing_to_reconcile" in command(capsys, "reconcile", rid)[2]
         assert command(capsys, "reject", rid)[0] == 2
-        code, out, _ = command(capsys, "verify", profile, "reserve-gadgets")
+        code, out, _ = command(
+            capsys,
+            "verify",
+            profile,
+            "reserve-gadgets",
+            "--grant",
+            running.authorize(home(), "reserve-gadgets"),
+        )
         assert code == 0
         assert rid in json.loads(command(capsys, "purge", "--older-than-days", "0")[1])["removed"]
     assert "properties" in command(capsys, "schema")[1]
@@ -189,5 +213,12 @@ def test_inconclusive_has_its_own_exit_status(tmp_path, capsys, monkeypatch):
     with target("inventory", tmp_path, fault="evidence_down") as running:
         for key, value in running.environ.items():
             monkeypatch.setenv(key, value)
-        code, out, _ = command(capsys, "verify", str(running.profile), "reserve-widgets")
+        code, out, _ = command(
+            capsys,
+            "verify",
+            str(running.profile),
+            "reserve-widgets",
+            "--grant",
+            running.authorize(home(), "reserve-widgets"),
+        )
     assert code == 3 and "not a pass" in out

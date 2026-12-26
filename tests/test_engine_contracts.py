@@ -57,7 +57,7 @@ def keep(prefixes):
         ),
         ("invalid_profile", lambda d: d["evidence_sources"][1].update(table='x"; DROP TABLE y;--')),
         ("invalid_profile", lambda d: d["remediations"][0].update(operation="shell")),
-        ("unsupported_schema_version", lambda d: d.update(schema_version="2")),
+        ("unsupported_schema_version", lambda d: d.update(schema_version="1")),
         ("artifact_missing", lambda d: d["remediations"][0].update(artifact="reviewed/none.json")),
         ("path_outside_root", lambda d: d["remediations"][0].update(artifact="../escape.json")),
         ("path_outside_root", lambda d: d["remediations"][0].update(target_file="/etc/passwd")),

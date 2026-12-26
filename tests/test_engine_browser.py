@@ -18,6 +18,7 @@ import pytest
 from releasepilot.engine.browser import PlaywrightBrowser
 from releasepilot.engine.netpolicy import Origin, Pinned, system_resolver
 from releasepilot.engine.service import Service
+from releasepilot.engine.spec import load
 
 from .engine_support import target
 
@@ -52,7 +53,7 @@ def browser_available():
 
 def verify(tmp_path, running, scenario, resolver=system_resolver):
     service = Service(tmp_path / "state", environ=running.environ, resolver=resolver)
-    return service, asyncio.run(service.verify(running.profile, scenario))
+    return service, asyncio.run(running.verify(service, scenario, review=load(running.profile).sha256))
 
 
 @pytest.mark.parametrize(
@@ -77,7 +78,18 @@ def test_defect_approval_repair_and_verified_recovery(tmp_path, app, scenario):
         assert report["verdict"] == "functional_regression", report["assertions"]
         service.approve(report["run_id"], report["proposal"]["digest"], "test")
         done = asyncio.run(service.execute(report["run_id"]))
-    assert done["recovery"] == "succeeded", done["verifications"]
+        assert done["remediation_outcome"] == "succeeded"
+        assert done["recovery"] == "failed", done["verifications"]
+        from .test_p0 import check_original
+
+        check_original(service, running, report)
+    with target(app, tmp_path / "future") as future:
+        future.require_isolation(running)
+        _, fresh = verify(tmp_path / "future", future, scenario)
+        assert fresh["verdict"] == "pass" and fresh["operation_id"] != report["operation_id"]
+        from .test_p0 import balances
+
+        assert balances(future) == ([1, 3, 37] if app == "inventory" else [4900])
 
 
 @pytest.mark.parametrize(

@@ -7,6 +7,7 @@ import threading
 import pytest
 
 from releasepilot.engine.errors import Refused
+from releasepilot.engine.spec import load
 from releasepilot.engine.store import Store
 
 from .engine_support import run, service, target
@@ -29,7 +30,7 @@ def rows(workspace, database, table):
 def test_a_correct_application_passes(tmp_path, app, scenario):
     with target(app, tmp_path) as running:
         s, _ = service(tmp_path, running, app)
-        report = run(s.verify(running.profile, scenario))
+        report = run(running.verify(s, scenario))
     assert report["verdict"] == "pass" and report["incident"] is None and report["proposal"] is None
     assert report["writes_dispatched"] == 1
 
@@ -37,7 +38,7 @@ def test_a_correct_application_passes(tmp_path, app, scenario):
 def inventory(tmp_path, fault="", scenario="reserve-widgets", **browser):
     with target("inventory", tmp_path, fault=fault) as running:
         s, _b = service(tmp_path, running, "inventory", **browser)
-        report = run(s.verify(running.profile, scenario))
+        report = run(running.verify(s, scenario))
         report["_rows"] = rows(running.workspace, "state.sqlite", "reservations")
     return report
 
@@ -85,11 +86,16 @@ def test_an_uncertain_write_with_steps_still_to_run_cannot_pass(tmp_path):
         path = running.profile.parent / "scenarios/reserve-widgets.json"
         contract = json.loads(path.read_text())
         contract["steps"].append(
-            {"action": "select", "target": {"role": "combobox", "name": "Item"}, "value": "{input.sku}"}
+            {
+                "effect": "read_only",
+                "action": "select",
+                "target": {"role": "combobox", "name": "Item"},
+                "value": "{input.sku}",
+            }
         )
         path.write_text(json.dumps(contract))
         s, _ = service(tmp_path, running, "inventory", fail_click="after")
-        report = run(s.verify(running.profile, "reserve-widgets"))
+        report = run(running.verify(s, "reserve-widgets", review=load(running.profile).sha256))
     assert (report["verdict"], report["reason_code"]) == ("inconclusive", "write_uncertain")
 
 
@@ -104,7 +110,7 @@ def test_unmet_preconditions_stop_before_any_write(tmp_path):
         with sqlite3.connect(running.workspace / "state.sqlite") as db:
             db.execute("UPDATE stock SET available = 1")
         s, b = service(tmp_path, running, "inventory")
-        report = run(s.verify(running.profile, "reserve-widgets"))
+        report = run(running.verify(s, "reserve-widgets"))
     assert report["reason_code"] == "precondition_unmet" and b.sessions == []
 
 
@@ -112,7 +118,7 @@ def test_an_unreachable_target_is_not_a_pass(tmp_path):
     with target("inventory", tmp_path) as running:
         pass  # the server has stopped
     s, b = service(tmp_path, running, "inventory")
-    report = run(s.verify(running.profile, "reserve-widgets"))
+    report = run(running.verify(s, "reserve-widgets"))
     assert (report["verdict"], report["reason_code"]) == ("service_unavailable", "target_unreachable")
     assert b.sessions == []
 
@@ -126,7 +132,7 @@ def test_evidence_that_cannot_authenticate_is_inconclusive(tmp_path, token, deta
         if token:
             running.environ["BILLING_READ_TOKEN"] = token
         s, _ = service(tmp_path, running, "billing")
-        report = run(s.verify(running.profile, "team-plan"))
+        report = run(running.verify(s, "team-plan"))
     assert report["verdict"] == "inconclusive"
     assert detail in {a["code"] for a in report["assertions"]}
     assert "local-read-token" not in json.dumps(report)
@@ -135,7 +141,7 @@ def test_evidence_that_cannot_authenticate_is_inconclusive(tmp_path, token, deta
 def test_a_duplicate_submission_is_detected(tmp_path):
     with target("billing", tmp_path, fault="double_write") as running:
         s, _ = service(tmp_path, running, "billing")
-        report = run(s.verify(running.profile, "team-plan"))
+        report = run(running.verify(s, "team-plan"))
     assert report["verdict"] == "functional_regression"
     assert "exactly-one" in report["incident"]["failed_assertions"]
 
@@ -143,7 +149,7 @@ def test_a_duplicate_submission_is_detected(tmp_path):
 def test_reports_keep_only_asserted_values(tmp_path):
     with target("billing", tmp_path) as running:
         s, _ = service(tmp_path, running, "billing")
-        report = run(s.verify(running.profile, "team-plan"))
+        report = run(running.verify(s, "team-plan"))
     stored = next(e for e in report["evidence"] if e["ref"] == "subscriptions")
     assert "/data/0/monthly_cents" in stored["payload"] and stored["provenance"]["sha256"]
     ids = {e["evidence_id"] for e in report["evidence"]}
@@ -172,10 +178,10 @@ def test_approved_repair_is_applied_once_and_verified_independently(proposed):
     assert rules(running) == 2  # proposing writes nothing
     approve(s, report)
     done = run(s.execute(report["run_id"]))
-    assert done["recovery"] == "succeeded" and rules(running) == 1
+    assert done["recovery"] == "failed" and done["remediation_outcome"] == "succeeded" and rules(running) == 1
     [verification] = done["verifications"]
-    assert verification["verdict"] == "pass"
-    assert verification["correlation_id"] != report["correlation_id"]
+    assert verification["verdict"] == "functional_regression"
+    assert verification["correlation_id"] == report["correlation_id"]
     refused("not_approved", lambda: run(s.execute(report["run_id"])))
     again = run(s.reverify(report["run_id"]))
     assert len(again["verifications"]) == 2
@@ -204,7 +210,7 @@ def test_rejection_is_final(proposed):
 
 def test_an_approval_belongs_to_one_run(proposed):
     s, running, report = proposed
-    other = run(s.verify(running.profile, "reserve-widgets"))
+    other = run(running.verify(s, "reserve-widgets"))
     refused("digest_mismatch", lambda: s.approve(other["run_id"], report["proposal"]["digest"], "op"))
 
 
@@ -291,9 +297,9 @@ def test_a_claim_left_by_a_dead_process_is_never_redispatched(proposed, applied)
     assert done["recovery"] == "remediation_unconfirmed"
     refused("not_approved", lambda: run(s.execute(report["run_id"])))
     checked = run(s.reverify(report["run_id"]))
-    # A healthy rerun after an unconfirmed action never claims the action caused it.
+    # The original record is still wrong, regardless of the file receipt.
     assert checked["recovery"] == "remediation_unconfirmed"
-    assert checked["verifications"][-1]["verdict"] == ("pass" if applied else "functional_regression")
+    assert checked["verifications"][-1]["verdict"] == "functional_regression"
 
 
 def test_a_failure_after_the_write_is_unconfirmed(proposed, monkeypatch):
@@ -380,7 +386,8 @@ def test_a_missing_workspace_variable_does_not_burn_the_approval(proposed):
     refused("workspace_not_configured", lambda: run(s.execute(report["run_id"])))
     assert s.report(report["run_id"])["approval"]["state"] == "approved"
     running.environ["RP_INVENTORY_WORKSPACE"] = saved
-    assert run(s.execute(report["run_id"]))["recovery"] == "succeeded"
+    done = run(s.execute(report["run_id"]))
+    assert done["remediation_outcome"] == "succeeded" and done["recovery"] == "failed"
 
 
 def test_a_busy_workspace_executes_nothing(proposed, monkeypatch):

@@ -1,5 +1,5 @@
 {
-  "schema_version": "1",
+  "schema_version": "2",
   "id": "reserve-gadgets",
   "version": "1",
   "severity": "high",
@@ -27,7 +27,8 @@
         "role": "combobox",
         "name": "Item"
       },
-      "value": "{input.sku}"
+      "value": "{input.sku}",
+      "effect": "read_only"
     },
     {
       "action": "fill",
@@ -35,7 +36,8 @@
         "role": "textbox",
         "name": "Units to reserve"
       },
-      "value": "{input.units}"
+      "value": "{input.units}",
+      "effect": "read_only"
     },
     {
       "action": "click",
@@ -43,7 +45,7 @@
         "role": "button",
         "name": "Reserve stock"
       },
-      "side_effect": true
+      "effect": "test_write"
     }
   ],
   "ui_fields": {
@@ -125,5 +127,26 @@
       },
       "offset": -2
     }
-  ]
+  ],
+  "navigation_effect": "read_only",
+  "mutation": {
+    "path": "/api/reservations",
+    "payload": {
+      "sku": "{input.sku}",
+      "units": 2,
+      "reference": "{correlation_id}"
+    },
+    "proof": {
+      "table": "reservations",
+      "key": "reference",
+      "identity": {
+        "sku": "{input.sku}",
+        "requested_units": 2
+      },
+      "invariants": {
+        "units": 2
+      },
+      "database": "state.sqlite"
+    }
+  }
 }

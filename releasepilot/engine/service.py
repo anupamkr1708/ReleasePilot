@@ -21,6 +21,8 @@ from .errors import ConfigError, EngineError, PreconditionFailed, Refused
 from .evidence import now
 from .journey import Journey
 from .netpolicy import Resolver, system_resolver
+from .original import assess
+from .permissions import Grant
 from .remediation import Plan, RemediationAdapter, ReviewedFile
 from .spec import Target, load
 from .store import Store
@@ -47,7 +49,8 @@ class Service:
         environ: Mapping[str, str] = os.environ,
     ) -> None:
         self.store = Store(state)
-        self.browser = browser or PlaywrightBrowser()
+        self.browser = browser
+        self.unfinished = self.store.pending()
         self.resolver = resolver
         self.environ = environ
         reviewed = ReviewedFile(state)
@@ -57,17 +60,6 @@ class Service:
         if str(uuid.UUID(run_id)) != run_id:
             raise Refused("malformed_run_id", "expected a canonical run UUID")
         return FileLock(str(self.store.directory / f"run-{run_id}.lock"), timeout=1)
-
-    async def _journey(self, target: Target, scenario_id: str, run_id: str) -> dict[str, Any]:
-        journey = Journey(
-            target,
-            target.scenario(scenario_id),
-            run_id,
-            browser=self.browser,
-            resolver=self.resolver,
-            environ=self.environ,
-        )
-        return await journey.run()
 
     # -- verify and propose ------------------------------------------------
 
@@ -100,31 +92,76 @@ class Service:
         }
         return {"body": body, "digest": canonical_digest(body)}, None
 
-    async def verify(self, profile_path: Path | str, scenario_id: str) -> dict[str, Any]:
+    async def verify(
+        self, profile_path: Path | str, scenario_id: str, *, grant_id: str = ""
+    ) -> dict[str, Any]:
         path = Path(profile_path).resolve()
         target = load(path)
         scenario = target.scenario(scenario_id)
-        run_id, started = str(uuid.uuid4()), now()
-        result = await self._journey(target, scenario_id, run_id)
-        operation, unavailable = self._propose(target, run_id, result)
-        if operation and result["incident"]:
-            result["incident"]["actionable"] = True
-        record = {
+        run_id = str(uuid.uuid4())
+        record: dict[str, Any] = {
             "run_id": run_id,
-            "started": started,
-            "finished": now(),
-            "target": {**target.profile.target.model_dump()},
+            "started": now(),
+            "finished": None,
+            "target": target.profile.target.model_dump(),
             "scenario": {"id": scenario.id, "version": scenario.version, "objective": scenario.objective},
             "contract_sha256": target.sha256,
-            "proposal_unavailable": unavailable if result["verdict"] != "pass" else None,
-            **result,
+            "verdict": "inconclusive",
+            "reason_code": "interrupted",
+            "assertions": [],
+            "preconditions": [],
+            "evidence": [],
+            "timeline": [],
+            "duration_s": 0,
+            "writes_dispatched": None,
+            "write_uncertain": True,
+            "incident": None,
+            "proposal_unavailable": None,
         }
-        self.store.create_run(record, path, operation)
-        return self.report(run_id)
+
+        def validate(grant: Grant) -> None:
+            current = load(path)
+            if current.sha256 != target.sha256:
+                raise Refused("contract_changed", "contract changed during preparation")
+            grant.validate_binding(current, current.scenario(scenario_id), self.environ)
+
+        with self._lock(run_id):
+            grant = self.store.prepare(grant_id, record, path, validate)
+
+            def claim(baseline: dict[str, Any]) -> None:
+                self.store.dispatch(run_id, grant, baseline, validate)
+
+            browser = self.browser
+            if scenario.mutation and browser is None:
+                browser = PlaywrightBrowser()
+            journey = Journey(
+                target,
+                scenario,
+                run_id,
+                browser=browser,
+                grant=grant,
+                claim=claim,
+                revalidate=validate,
+                resolver=self.resolver,
+                environ=self.environ,
+            )
+            result = await journey.run()
+            record.update(result, finished=now())
+            proof = assess(str(path), grant, record, self.environ) if result["writes_dispatched"] else None
+            if proof and record["verdict"] == "pass" and proof["verdict"] != "pass":
+                record.update(verdict=proof["verdict"], reason_code=proof["reason_code"])
+            record["initial_proof"] = proof
+            self.store.finish(record, bool(proof and proof["committed"]))
+            operation, unavailable = self._propose(target, run_id, record)
+            self.store.propose(run_id, operation, unavailable)
+            return self.report(run_id)
 
     # -- decisions ---------------------------------------------------------
 
     def _operation(self, run_id: str) -> dict[str, Any]:
+        if self.store.business(run_id) is None:
+            self.store.run(run_id)
+            raise Refused("legacy_run", "historical runs are observation only")
         operation = self.store.operation(run_id)
         if operation is None:
             self.store.run(run_id)
@@ -186,6 +223,10 @@ class Service:
             or target.profile.target.environment != body["environment"]
         ):
             self._invalidate(run_id, state, "target_changed", "profile or contract changed since approval")
+        business = self.store.business(run_id)
+        if not business or "remediation_write" not in target.profile.target.allowed_effects:
+            raise Refused("repair_denied", "no remediation capability")
+        business["grant"].validate_binding(target, target.scenario(business["grant"].scenario), self.environ)
         plan = Plan.model_validate(body["plan"])
         adapter = self.adapters[plan.operation]
         try:
@@ -204,7 +245,7 @@ class Service:
             final = "unconfirmed"
         self.store.transition(run_id, "claimed", final, receipt={**receipt, "at": now()})
         if final != "not_executed":
-            await self._verify_recovery(run_id, target)
+            self._verify_recovery(run_id)
 
     def reconcile(self, run_id: str) -> dict[str, Any]:
         """Close a claim left by a dead process. Observes only; never dispatches again."""
@@ -227,29 +268,44 @@ class Service:
         return self.report(run_id)
 
     async def reverify(self, run_id: str) -> dict[str, Any]:
-        """Verification only. Appends an attempt and never repeats the operation."""
         try:
             with self._lock(run_id):
                 operation = self._operation(run_id)
                 if operation["state"] not in ("succeeded", "unconfirmed"):
                     raise Refused("nothing_to_verify", f"the operation is {operation['state']}")
-                target = load(self.store.run(run_id)["profile_path"])
-                await self._verify_recovery(run_id, target)
+                self._verify_recovery(run_id)
         except Timeout as exc:
             raise Refused("run_busy", "another process holds this run") from exc
         return self.report(run_id)
 
-    async def _verify_recovery(self, run_id: str, target: Target) -> None:
-        """Rerun the same scenario with a new correlation id. Never raises."""
-        scenario_id = self.store.run(run_id)["scenario_id"]
+    def reconcile_business(self, run_id: str) -> dict[str, Any]:
+        """Read only. A lost process releases the same lock that protects active dispatch."""
         try:
-            if target.sha256 != self._operation(run_id)["body"]["contract_sha256"]:
-                raise Refused("contract_changed", "cannot verify against a different contract")
-            result = await self._journey(target, scenario_id, run_id)
-        except Exception as exc:
-            code = exc.code if isinstance(exc, EngineError) else type(exc).__name__
-            result = {"verdict": "inconclusive", "reason_code": code}
-        self.store.add_verification(run_id, {"at": now(), **result})
+            with self._lock(run_id):
+                self._verify_recovery(run_id)
+                return self.report(run_id)
+        except Timeout as exc:
+            raise Refused("run_busy", "an owner is still active") from exc
+
+    def _verify_recovery(self, run_id: str) -> None:
+        business = self.store.business(run_id)
+        if not business:
+            raise Refused("legacy_run", "there is no immutable business identity")
+        row = self.store.run(run_id)
+        grant = business["grant"]
+        if business["state"] in {"prepared", "confirmed_not_executed"}:
+            result = {
+                "at": now(),
+                "operation_id": grant.operation_id,
+                "correlation_id": grant.key,
+                "committed": False,
+                "verdict": "inconclusive",
+                "reason_code": "never_dispatched",
+                "writes_dispatched": 0,
+            }
+        else:
+            result = assess(row["profile_path"], grant, row["record"], self.environ)
+        self.store.observe(run_id, business["state"], result)
 
     # -- reporting ---------------------------------------------------------
 
@@ -261,6 +317,7 @@ class Service:
             self.store.history(run_id),
             self.store.verifications(run_id),
             ACTION_OUTCOME,
+            self.store.business(run_id),
         )
         reports.export(self.store.directory / "engine-runs" / run_id, document)
         return document
