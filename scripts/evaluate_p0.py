@@ -69,11 +69,16 @@ def snapshot(t):
         }
 
 
-async def measure(name, case, root, offline, parent=None):
+async def measure(name, case, root, offline, parent=None, *, policy=None):
     app, scenario, expected, values = case
     start = time.perf_counter()
     defect = name.endswith(("-defect", "-stale"))
     fault = {"team-duplicate": "double_write", "stock-unavailable": "evidence_down"}.get(name, "")
+    lost = bool(policy and policy["repair"] == "lost")
+    if policy:
+        fault = policy["fault"]
+        defect = bool(policy["repair"])
+    recovery = "remediation_unconfirmed" if lost else "failed"
     row = {
         "case": name,
         "expected": expected,
@@ -101,14 +106,22 @@ async def measure(name, case, root, offline, parent=None):
         s = Service(root / "state", environ=t.environ, browser=browser)
         row["startup_s"] = time.perf_counter() - start
 
+        def observe():
+            snap = snapshot(t)
+            if policy:
+                from scripts.p1_oracle import facts
+
+                snap.update(facts(t))
+            return snap
+
         async def phase(label, action):
-            before = snapshot(t)
+            before = observe()
             began = time.perf_counter()
             try:
                 return await action()
             finally:
                 seconds = time.perf_counter() - began
-                after = snapshot(t)
+                after = observe()
                 row["phases"].append(
                     {
                         "phase": label,
@@ -130,6 +143,8 @@ async def measure(name, case, root, offline, parent=None):
                 await phase("denied", lambda: s.verify(t.profile, scenario))
                 row["actual"] = "allowed"
             except Refused as exc:
+                if policy:
+                    row["reason"] = exc.code
                 row["actual"] = "denied" if exc.code == "grant_required" else exc.code
             require(snapshot(t) == initial, "unauthorized")
         else:
@@ -144,6 +159,14 @@ async def measure(name, case, root, offline, parent=None):
                 run_id=rid,
                 grant=grant,
             )
+            if policy:
+                grant_row = s.store.business(rid)["grant"]
+                row.update(
+                    reason=doc["reason_code"],
+                    issued=[grant_row.grant_id, grant_row.operation_id, grant_row.key],
+                    runner=doc["writes_dispatched"],
+                    reads={e["ref"]: e["provenance"].get("reads") for e in doc["evidence"]},
+                )
             original = snapshot(t)
             require(original["values"] == values, "unexpected_initial_balance")
             require(original["posts"] == original["accepted"] == 1, "dispatch_count")
@@ -155,7 +178,7 @@ async def measure(name, case, root, offline, parent=None):
                 row["approval"] = approved["approval"]["state"]
                 require(row["approval"] == "approved", "approval")
                 live = t.workspace / doc["proposal"]["arguments"]["target_file"]
-                if name.endswith("-stale"):
+                if (policy and policy["repair"] == "stale") or name.endswith("-stale"):
                     changed = live.read_bytes() + b" "
                     live.write_bytes(changed)
                     try:
@@ -165,10 +188,25 @@ async def measure(name, case, root, offline, parent=None):
                         row["remediation"] = exc.code
                         require(exc.code == "base_changed" and live.read_bytes() == changed, "stale")
                 else:
+                    if lost:
+                        adapter = s.adapters[doc["proposal"]["operation"]]
+                        execute = adapter.execute
+
+                        def lose(*args):
+                            execute(*args)
+                            raise OSError("receipt unavailable")
+
+                        adapter.execute = lose
                     done = await phase("execute", lambda: s.execute(rid))
+                    if policy:
+                        row["phases"][-1]["assessment"] = done["original_verification"]
+                        row["observed"] = done["receipt"].get("observed")
+                        row["reviewed"] = doc["proposal"]["artifact_sha256"]
                     row.update(remediation=done["remediation_outcome"], recovery=done["recovery"])
                     require(
-                        row["remediation"] == "succeeded" and row["recovery"] == "failed", "false_recovery"
+                        row["remediation"] == ("unconfirmed" if lost else "succeeded")
+                        and row["recovery"] == recovery,
+                        "false_recovery",
                     )
                     artifact = t.profile.parent / doc["proposal"]["arguments"]["artifact"]
                     require(live.read_bytes() == artifact.read_bytes(), "wrong_action")
@@ -182,7 +220,7 @@ async def measure(name, case, root, offline, parent=None):
                         obs = result["original_verification"]
                         require(
                             result["historical_verdict"] == expected
-                            and result["recovery"] == "failed"
+                            and result["recovery"] == recovery
                             and obs["verdict"] == "functional_regression"
                             and obs["business"] == "incorrect",
                             "false_recovery",
@@ -192,8 +230,13 @@ async def measure(name, case, root, offline, parent=None):
                             "identity_change",
                         )
                         row["phases"][-1]["assessment"] = obs
-                    clean = name.replace("-defect", "-clean")
-                    future = await measure(clean, CASES[clean], root / "future", offline, t)
+                    clean = policy["future"] if policy else name.replace("-defect", "-clean")
+                    child = None
+                    if policy:
+                        from scripts.p1_oracle import PLAN
+
+                        child = PLAN[clean]
+                    future = await measure(clean, CASES[clean], root / "future", offline, t, policy=child)
                     row["future"] = future
                     require(
                         not future["issues"]
@@ -211,7 +254,7 @@ async def measure(name, case, root, offline, parent=None):
                 require(obs["verdict"] == "pass", "missed_positive")
             elif fault == "double_write":
                 require(obs["reason_code"] == "ambiguous_identity", "ambiguous_pass")
-            elif fault == "evidence_down":
+            elif fault in {"evidence_down", "wrong_row"}:
                 require(obs["verdict"] == "inconclusive", "missing_history")
             else:
                 require(obs["verdict"] == "functional_regression", "false_recovery")

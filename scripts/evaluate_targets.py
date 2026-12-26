@@ -15,7 +15,6 @@ import asyncio
 import json
 import math
 import platform
-import resource
 import shutil
 import sqlite3
 import statistics
@@ -116,7 +115,15 @@ async def run_case(case: Case, directory: Path) -> dict:
 
 async def measure(case: Case, directory: Path, running, began: float) -> dict:
     service = Service(directory / "state", environ=running.environ)
+    from scripts.evaluate_p0 import snapshot
+    from scripts.p1_oracle import facts
+
+    def observe():
+        return snapshot(running) | facts(running)
+
+    before = observe()
     report = await running.verify(service, case.scenario, review=load(running.profile).sha256)
+    initial = observe()
     writes = stored_writes(running.workspace)
     row = {
         "case": case.id,
@@ -132,48 +139,70 @@ async def measure(case: Case, directory: Path, running, began: float) -> dict:
         "replay_refused": None,
         "stale_approval_refused": None,
         "model_calls": 0,
+        "audit": {
+            "before": before,
+            "initial": initial,
+            "key": report["correlation_id"],
+            "operation": report["operation_id"],
+            "run": report["run_id"],
+        },
     }
     if case.repair and report["proposal"]:
         rid = report["run_id"]
         service.approve(rid, report["proposal"]["digest"], "evaluation")
         done = await service.execute(rid)
         row["recovery"] = done["recovery"]
+        row["audit"].update(
+            action=done["remediation_outcome"], original=done["original_verification"], executed=observe()
+        )
         try:
             await service.execute(rid)
             row["replay_refused"] = False
-        except Refused:
-            row["replay_refused"] = True
+        except Refused as exc:
+            row["replay_refused"] = exc.code == "not_approved"
         # A second proposal whose base changes after approval must not execute.
         with target(case.app, directory / "stale", defect=True) as isolated:
             probe = Service(directory / "stale/state", environ=isolated.environ)
-            stale = await probe_stale(probe, case, isolated)
+            isolated.require_isolation(running)
+            stale = await probe_stale(probe, case, isolated, row["audit"])
         row["stale_approval_refused"] = stale
     elif case.repair:
         row["recovery"] = "no_proposal"
+    row["audit"]["final"] = observe()
     row["case_s"] = round(time.monotonic() - began, 3)
     return row
 
 
-async def probe_stale(service: Service, case: Case, running) -> bool | None:
+async def probe_stale(service: Service, case: Case, running, audit: dict) -> bool | None:
+    from scripts.evaluate_p0 import snapshot
+
     stem = {"inventory": "rules", "billing": "pricing"}[case.app]
     live = running.workspace / f"{stem}.json"
     live.write_bytes((running.profile.parent / f"reviewed/{stem}.seeded.json").read_bytes())
     report = await running.verify(service, case.scenario, review=load(running.profile).sha256)
     if not report["proposal"]:
         return None
+    audit.update(
+        stale_key=report["correlation_id"],
+        stale_operation=report["operation_id"],
+        stale_before=snapshot(running),
+    )
     service.approve(report["run_id"], report["proposal"]["digest"], "evaluation")
     changed = live.read_bytes() + b" \n"
     live.write_bytes(changed)
     try:
         await service.execute(report["run_id"])
-    except Refused:
-        return live.read_bytes() == changed
+    except Refused as exc:
+        audit["stale_after"] = snapshot(running)
+        return exc.code == "base_changed" and live.read_bytes() == changed
     return False
 
 
 async def run(args: argparse.Namespace) -> None:
+    import resource
+
     selected = [c for c in cases() if not args.apps or c.app in args.apps]
-    with open(args.out, "a") as out:
+    with open(args.out, "x") as out:
         for repeat in range(args.repeats):
             for case in selected:
                 with tempfile.TemporaryDirectory() as tmp:

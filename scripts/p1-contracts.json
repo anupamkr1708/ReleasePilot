@@ -1,0 +1,15 @@
+{
+  "targets/billing/profile.json": "1de92f51168fac3bea50d417886e743a8627688daa98adcf46953e75cf9330dd",
+  "targets/billing/reviewed/pricing.json": "bcfc9585be8d4c9525d39c94771bd99cbee532c3eed6ccff46fc8f1cf3ba3b67",
+  "targets/billing/reviewed/pricing.seeded.json": "8e50250189065cf41da783992471fc92c9fa8bb5cf62979327d833719e9c6db4",
+  "targets/billing/scenarios/starter-plan.json": "45e32907413f2849d060c5af9b48788909ffdc8a9616ef2f495a7ae8dc9ef25b",
+  "targets/billing/scenarios/team-plan.json": "b371a2012d496b366c255e7a23c2e38ed2049ecf8f490aa0d7f24a285c548262",
+  "targets/inventory/profile.json": "e4fda26987dc80aa704b243288a2f738da0031d37212bfafc64daa361d869098",
+  "targets/inventory/reviewed/rules.json": "b02b5118d7d6393168bcc90f1f09b49b3cf719b940002a20d6f55796bf07b302",
+  "targets/inventory/reviewed/rules.seeded.json": "bf45b9f464ebc0976971646b129e622d28762ac0d56d86ee6d56afba10930af9",
+  "targets/inventory/scenarios/reserve-gadgets.json": "57adf84f29a4ce4a5e81318fb2d1e82b8a8c778cf684669a17c84af23e552c7e",
+  "targets/inventory/scenarios/reserve-widgets.json": "edf3c7ff2a9cda4d468ac595ca9343f4ae81cac5b89ba7e46b1cce387867559a",
+  "targets/quote-desk/profile.json": "d6458e78291a2f287e5c92ff6c233a4c2231cca733cb9cc1c476902f08bd921d",
+  "targets/quote-desk/scenarios/member-quote.json": "6b0a4d5abcbe72aa082f2f540eedd51607d071f8683c710fc7936a0a348d4094",
+  "targets/quote-desk/scenarios/standard-quote.json": "45364197f4a15ab95d7fa4289f65e4bd3d1c1f7e53e9616c29fad2384a5dfef8"
+}
