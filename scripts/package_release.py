@@ -52,7 +52,8 @@ def files(root: Path = ROOT):
             st = p.lstat()
             if stat.S_ISLNK(st.st_mode) or not stat.S_ISREG(st.st_mode):
                 raise SystemExit(f"FAIL: {rel} is a link or special file; refusing to package it")
-            out.append(rel)
+            if f != ".git":  # linked worktrees use a regular file instead of a directory
+                out.append(rel)
     return sorted(out, key=lambda r: r.as_posix())
 
 

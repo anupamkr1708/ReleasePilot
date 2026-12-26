@@ -37,6 +37,30 @@ def test_contents_txt_lists_exactly_the_distributable_files():
     assert (ROOT / "CONTENTS.txt").read_text() == pk.contents_text(pk.files())
 
 
+@pytest.mark.parametrize("linked", [True, False])
+def test_git_metadata_stays_out_of_the_archive_and_manifest(tmp_path, linked):
+    pk = load()
+    tree = tmp_path / "source"
+    (tree / ".github").mkdir(parents=True)
+    (tree / ".github/workflow.yml").write_text("name: test")
+    (tree / ".gitattributes").write_text("* text=auto")
+    (tree / "pyproject.toml").write_text('[project]\nversion="1.3.0"\n')
+    if linked:
+        (tree / ".git").write_text("gitdir: /synthetic/worktrees/example\n")
+    else:
+        (tree / ".git").mkdir()
+        (tree / ".git/HEAD").write_text("ref: refs/heads/example\n")
+    expected = sorted("releasepilot/" + name for name in (
+        ".gitattributes", ".github/workflow.yml", "CONTENTS.txt", "pyproject.toml",
+    ))
+    archive, manifest = pk.build(tmp_path, tree)
+    assert manifest.splitlines() == expected
+    with zipfile.ZipFile(archive) as z:
+        assert z.namelist() == expected
+        assert z.read("releasepilot/CONTENTS.txt") == manifest.encode()
+    assert pk.check(tree) == []
+
+
 def test_nothing_private_would_ship(tmp_path):
     pk = load()
     shipped = {r.as_posix() for r in pk.files()}
