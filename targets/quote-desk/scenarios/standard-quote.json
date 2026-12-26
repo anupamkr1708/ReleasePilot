@@ -1,0 +1,104 @@
+{
+  "schema_version": "1",
+  "id": "standard-quote",
+  "version": "1",
+  "severity": "high",
+  "objective": "The displayed and persisted quote amounts match the price list for the customer type.",
+  "inputs": {
+    "customer": "standard"
+  },
+  "correlation": {
+    "query_param": "rid"
+  },
+  "steps": [
+    {
+      "action": "select",
+      "target": {
+        "role": "combobox",
+        "name": "Customer type"
+      },
+      "value": "{input.customer}"
+    },
+    {
+      "action": "click",
+      "target": {
+        "role": "button",
+        "name": "Request quote"
+      },
+      "side_effect": true
+    }
+  ],
+  "ui_fields": {
+    "receipt": {
+      "locator": {
+        "role": "heading",
+        "template": "Quote {id} | {customer} | INR {amount} | HTTP {status}",
+        "fields": [
+          {
+            "name": "id",
+            "type": "string"
+          },
+          {
+            "name": "customer",
+            "type": "string"
+          },
+          {
+            "name": "amount",
+            "type": "integer"
+          },
+          {
+            "name": "status",
+            "type": "integer"
+          }
+        ]
+      }
+    }
+  },
+  "responses": [
+    {
+      "id": "submit",
+      "method": "POST",
+      "path": "/api/quotes"
+    }
+  ],
+  "assertions": [
+    {
+      "id": "response-ok",
+      "evidence": "response:submit",
+      "pointer": "/status",
+      "op": "equals",
+      "expected": 200
+    },
+    {
+      "id": "stored-amount",
+      "evidence": "request",
+      "pointer": "/quote/amount",
+      "op": "equals",
+      "expected": 100
+    },
+    {
+      "id": "stored-customer",
+      "evidence": "request",
+      "pointer": "/quote/customer",
+      "op": "equals",
+      "expected": "standard"
+    },
+    {
+      "id": "ui-amount",
+      "evidence": "ui",
+      "pointer": "/receipt/amount",
+      "op": "equals",
+      "expected": 100
+    },
+    {
+      "id": "ui-same-quote",
+      "evidence": "ui",
+      "pointer": "/receipt/id",
+      "op": "equals",
+      "expected_from": {
+        "evidence": "request",
+        "pointer": "/quote/id"
+      }
+    }
+  ]
+}

@@ -41,7 +41,7 @@ def test_nothing_private_would_ship(tmp_path):
     pk = load()
     shipped = {r.as_posix() for r in pk.files()}
     assert ".env.example" in shipped
-    for bad in (".env", ".rp/x", "node_modules/x", ".venv/x", "rp-backups/x", "a.sqlite", "a.sqlite-wal", "x.log", "docs/measured/run.json", "eval/operator-heldout.json"):
+    for bad in (".env", ".rp/x", "node_modules/x", ".venv/x", "rp-backups/x", "a.sqlite", "a.sqlite-wal", "x.log", "docs/measured/run.json", ".coverage", ".coverage.host.1", "eval/operator-heldout.json"):
         assert pk.skipped(Path(bad)), bad
     assert not pk.skipped(Path("docs/measured/README.md"))
     assert not any(re.search(r"(^|/)(\.env|.*\.sqlite.*|.*\.zip)$", s) and s != ".env.example" for s in shipped)

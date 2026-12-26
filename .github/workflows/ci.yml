@@ -8,7 +8,45 @@ on:
 permissions:
   contents: read
 
+env:
+  # Code added with the configuration-driven engine is held to the strict rule set.
+  # The quote-desk files are hashed by the evaluation freeze and are not reformatted.
+  STRICT_PATHS: >-
+    releasepilot/engine releasepilot/files.py targets scripts/evaluate_targets.py
+    tests/fake_browser.py tests/engine_support.py tests/test_engine_contracts.py
+    tests/test_engine_policy.py tests/test_engine_service.py
+    tests/test_engine_authorization.py tests/test_engine_browser.py
+
 jobs:
+  quality:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - name: Install Python dependencies from the lockfile
+        run: |
+          uv python install 3.11
+          uv sync --locked
+      - name: Format
+        run: uv run ruff format --check $STRICT_PATHS
+      - name: Lint
+        run: |
+          uv run ruff check .
+          uv run ruff check --extend-select E,F,W,I,B,UP,SIM,RUF --ignore F811 $STRICT_PATHS
+      - name: Types
+        run: uv run mypy
+      - name: Python dependency audit
+        # The four orjson advisories have no fixed release (checked December 2026). It is
+        # a transitive dependency of LangChain/LangGraph. Remove the ignores when one ships.
+        run: |
+          uv export --locked --all-groups --no-hashes --no-emit-project > "$RUNNER_TEMP/requirements.txt"
+          uvx --from pip-audit==2.9.0 pip-audit -r "$RUNNER_TEMP/requirements.txt" --no-deps --disable-pip \
+            --ignore-vuln PYSEC-2026-4403 --ignore-vuln PYSEC-2026-4404 \
+            --ignore-vuln PYSEC-2026-4405 --ignore-vuln PYSEC-2026-4406
+      - name: Node dependency audit
+        run: npm audit --package-lock-only
+
   offline-tests:
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -35,5 +73,34 @@ jobs:
       - name: Shell script syntax
         run: for f in scripts/*.sh scripts/qa scripts/engine; do bash -n "$f"; done
 
-      - name: Archive completeness, clean extraction, version consistency
+      - name: Archive completeness, clean extraction, version consistency, credential scan
         run: uv run python scripts/package_release.py --check
+
+  browser:
+    # Real Chromium, real Playwright MCP, synthetic targets on loopback. No model, no keys.
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install dependencies and Chromium
+        run: |
+          uv python install 3.11
+          uv sync --locked
+          npm ci --ignore-scripts --no-audit --no-fund
+          npx playwright install --with-deps chromium
+      - name: Allow the Chromium sandbox on the hosted runner
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - name: Tests and coverage with a browser required
+        env:
+          RP_REQUIRE_BROWSER: "1"
+        run: uv run pytest -q --cov=releasepilot --cov-branch --cov-report=term --cov-fail-under=85
+      - name: Fault matrix regression
+        run: |
+          uv run python scripts/evaluate_targets.py run --out "$RUNNER_TEMP/rows.jsonl"
+          uv run python scripts/evaluate_targets.py summarize "$RUNNER_TEMP/rows.jsonl" \
+            --json "$RUNNER_TEMP/matrix.json" --markdown "$RUNNER_TEMP/matrix.md"
+          uv run python -c 'import json,sys; m=json.load(open(sys.argv[1]))["metrics"]["exact_verdict_match"]; sys.exit(m["numerator"] != m["denominator"])' "$RUNNER_TEMP/matrix.json"

@@ -1,0 +1,917 @@
+{
+  "profile": {
+    "$defs": {
+      "AbsentMarker": {
+        "additionalProperties": false,
+        "description": "The exact response that means \"the entity does not exist\".\n\nWithout it a mistyped route's 404 would read as a missing record.",
+        "properties": {
+          "status": {
+            "maximum": 499,
+            "minimum": 200,
+            "title": "Status",
+            "type": "integer"
+          },
+          "pointer": {
+            "title": "Pointer",
+            "type": "string"
+          },
+          "equals": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Equals"
+          }
+        },
+        "required": [
+          "status",
+          "pointer",
+          "equals"
+        ],
+        "title": "AbsentMarker",
+        "type": "object"
+      },
+      "Budgets": {
+        "additionalProperties": false,
+        "properties": {
+          "journey_seconds": {
+            "default": 60,
+            "exclusiveMinimum": 0,
+            "maximum": 600,
+            "title": "Journey Seconds",
+            "type": "number"
+          },
+          "tool_seconds": {
+            "default": 12,
+            "exclusiveMinimum": 0,
+            "maximum": 60,
+            "title": "Tool Seconds",
+            "type": "number"
+          },
+          "browser_calls": {
+            "default": 60,
+            "maximum": 300,
+            "minimum": 1,
+            "title": "Browser Calls",
+            "type": "integer"
+          },
+          "wait_polls": {
+            "default": 20,
+            "maximum": 200,
+            "minimum": 1,
+            "title": "Wait Polls",
+            "type": "integer"
+          },
+          "poll_seconds": {
+            "default": 0.25,
+            "maximum": 5,
+            "minimum": 0,
+            "title": "Poll Seconds",
+            "type": "number"
+          },
+          "evidence_bytes": {
+            "default": 16384,
+            "maximum": 262144,
+            "minimum": 256,
+            "title": "Evidence Bytes",
+            "type": "integer"
+          }
+        },
+        "title": "Budgets",
+        "type": "object"
+      },
+      "Connection": {
+        "additionalProperties": false,
+        "properties": {
+          "base_url": {
+            "title": "Base Url",
+            "type": "string"
+          },
+          "allowed_origins": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 8,
+            "minItems": 1,
+            "title": "Allowed Origins",
+            "type": "array"
+          },
+          "allowed_private_cidrs": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 8,
+            "title": "Allowed Private Cidrs",
+            "type": "array"
+          }
+        },
+        "required": [
+          "base_url",
+          "allowed_origins"
+        ],
+        "title": "Connection",
+        "type": "object"
+      },
+      "Health": {
+        "additionalProperties": false,
+        "properties": {
+          "path": {
+            "title": "Path",
+            "type": "string"
+          },
+          "pointer": {
+            "title": "Pointer",
+            "type": "string"
+          },
+          "equals": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Equals"
+          }
+        },
+        "required": [
+          "path",
+          "pointer",
+          "equals"
+        ],
+        "title": "Health",
+        "type": "object"
+      },
+      "Policy": {
+        "additionalProperties": false,
+        "properties": {
+          "version": {
+            "default": "1",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,31}$",
+            "title": "Version",
+            "type": "string"
+          },
+          "require_approval_for_every_write": {
+            "const": true,
+            "default": true,
+            "title": "Require Approval For Every Write",
+            "type": "boolean"
+          },
+          "approval_ttl_seconds": {
+            "default": 1800,
+            "maximum": 86400,
+            "minimum": 1,
+            "title": "Approval Ttl Seconds",
+            "type": "integer"
+          }
+        },
+        "title": "Policy",
+        "type": "object"
+      },
+      "RestSource": {
+        "additionalProperties": false,
+        "properties": {
+          "adapter": {
+            "const": "rest",
+            "title": "Adapter",
+            "type": "string"
+          },
+          "id": {
+            "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$",
+            "title": "Id",
+            "type": "string"
+          },
+          "path": {
+            "title": "Path",
+            "type": "string"
+          },
+          "absent": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/AbsentMarker"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "bearer_env": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Z][A-Z0-9_]{0,63}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Bearer Env"
+          }
+        },
+        "required": [
+          "adapter",
+          "id",
+          "path"
+        ],
+        "title": "RestSource",
+        "type": "object"
+      },
+      "ReviewedFileRemediation": {
+        "additionalProperties": false,
+        "description": "Replace one workspace file with one pre-reviewed artifact from the profile directory.",
+        "properties": {
+          "operation": {
+            "const": "apply_reviewed_file",
+            "title": "Operation",
+            "type": "string"
+          },
+          "id": {
+            "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$",
+            "title": "Id",
+            "type": "string"
+          },
+          "target_file": {
+            "title": "Target File",
+            "type": "string"
+          },
+          "artifact": {
+            "title": "Artifact",
+            "type": "string"
+          },
+          "expected_base_sha256": {
+            "items": {
+              "pattern": "^[a-f0-9]{64}$",
+              "type": "string"
+            },
+            "maxItems": 8,
+            "minItems": 1,
+            "title": "Expected Base Sha256",
+            "type": "array"
+          },
+          "applies_when_failed": {
+            "items": {
+              "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$",
+              "type": "string"
+            },
+            "minItems": 1,
+            "title": "Applies When Failed",
+            "type": "array"
+          }
+        },
+        "required": [
+          "operation",
+          "id",
+          "target_file",
+          "artifact",
+          "expected_base_sha256",
+          "applies_when_failed"
+        ],
+        "title": "ReviewedFileRemediation",
+        "type": "object"
+      },
+      "ScenarioRef": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$",
+            "title": "Id",
+            "type": "string"
+          },
+          "file": {
+            "title": "File",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "file"
+        ],
+        "title": "ScenarioRef",
+        "type": "object"
+      },
+      "SqliteSource": {
+        "additionalProperties": false,
+        "description": "Read-only single-row lookup. Identifiers are validated; no SQL is configurable.",
+        "properties": {
+          "adapter": {
+            "const": "sqlite",
+            "title": "Adapter",
+            "type": "string"
+          },
+          "id": {
+            "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$",
+            "title": "Id",
+            "type": "string"
+          },
+          "database": {
+            "title": "Database",
+            "type": "string"
+          },
+          "table": {
+            "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,63}$",
+            "title": "Table",
+            "type": "string"
+          },
+          "key_column": {
+            "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,63}$",
+            "title": "Key Column",
+            "type": "string"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "columns": {
+            "items": {
+              "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,63}$",
+              "type": "string"
+            },
+            "maxItems": 20,
+            "minItems": 1,
+            "title": "Columns",
+            "type": "array"
+          }
+        },
+        "required": [
+          "adapter",
+          "id",
+          "database",
+          "table",
+          "key_column",
+          "key",
+          "columns"
+        ],
+        "title": "SqliteSource",
+        "type": "object"
+      },
+      "TargetInfo": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "environment": {
+            "enum": [
+              "local",
+              "test",
+              "staging",
+              "production"
+            ],
+            "title": "Environment",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "environment"
+        ],
+        "title": "TargetInfo",
+        "type": "object"
+      }
+    },
+    "additionalProperties": false,
+    "properties": {
+      "schema_version": {
+        "const": "1",
+        "title": "Schema Version",
+        "type": "string"
+      },
+      "target": {
+        "$ref": "#/$defs/TargetInfo"
+      },
+      "connection": {
+        "$ref": "#/$defs/Connection"
+      },
+      "budgets": {
+        "$ref": "#/$defs/Budgets"
+      },
+      "workspace_env": {
+        "anyOf": [
+          {
+            "pattern": "^[A-Z][A-Z0-9_]{0,63}$",
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Workspace Env"
+      },
+      "evidence_sources": {
+        "items": {
+          "discriminator": {
+            "mapping": {
+              "rest": "#/$defs/RestSource",
+              "sqlite": "#/$defs/SqliteSource"
+            },
+            "propertyName": "adapter"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/RestSource"
+            },
+            {
+              "$ref": "#/$defs/SqliteSource"
+            }
+          ]
+        },
+        "maxItems": 16,
+        "minItems": 1,
+        "title": "Evidence Sources",
+        "type": "array"
+      },
+      "health": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/Health"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null
+      },
+      "remediations": {
+        "items": {
+          "$ref": "#/$defs/ReviewedFileRemediation"
+        },
+        "maxItems": 8,
+        "title": "Remediations",
+        "type": "array"
+      },
+      "policy": {
+        "$ref": "#/$defs/Policy"
+      },
+      "scenario_contracts": {
+        "items": {
+          "$ref": "#/$defs/ScenarioRef"
+        },
+        "maxItems": 64,
+        "minItems": 1,
+        "title": "Scenario Contracts",
+        "type": "array"
+      }
+    },
+    "required": [
+      "schema_version",
+      "target",
+      "connection",
+      "evidence_sources",
+      "scenario_contracts"
+    ],
+    "title": "Profile",
+    "type": "object"
+  },
+  "scenario": {
+    "$defs": {
+      "Assertion": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$",
+            "title": "Id",
+            "type": "string"
+          },
+          "evidence": {
+            "title": "Evidence",
+            "type": "string"
+          },
+          "pointer": {
+            "default": "",
+            "title": "Pointer",
+            "type": "string"
+          },
+          "op": {
+            "enum": [
+              "exists",
+              "equals",
+              "not_equals",
+              "gt",
+              "gte",
+              "lt",
+              "lte",
+              "length_equals",
+              "matches_schema"
+            ],
+            "title": "Op",
+            "type": "string"
+          },
+          "expected": {
+            "default": null,
+            "title": "Expected"
+          },
+          "expected_from": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/ValueFrom"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "offset": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Offset"
+          }
+        },
+        "required": [
+          "id",
+          "evidence",
+          "op"
+        ],
+        "title": "Assertion",
+        "type": "object"
+      },
+      "Correlation": {
+        "additionalProperties": false,
+        "description": "How the runner's per-run identifier reaches the application.",
+        "properties": {
+          "query_param": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Query Param"
+          }
+        },
+        "title": "Correlation",
+        "type": "object"
+      },
+      "Locator": {
+        "additionalProperties": false,
+        "description": "Exact accessible role plus either an exact name or a declared name template.\n\nThere is no fuzzy, substring or keyword form. Zero or several matches abstain.",
+        "properties": {
+          "role": {
+            "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$",
+            "title": "Role",
+            "type": "string"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Name"
+          },
+          "template": {
+            "anyOf": [
+              {
+                "maxLength": 300,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Template"
+          },
+          "fields": {
+            "items": {
+              "$ref": "#/$defs/TemplateField"
+            },
+            "maxItems": 10,
+            "title": "Fields",
+            "type": "array"
+          }
+        },
+        "required": [
+          "role"
+        ],
+        "title": "Locator",
+        "type": "object"
+      },
+      "ResponseExpectation": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$",
+            "title": "Id",
+            "type": "string"
+          },
+          "method": {
+            "enum": [
+              "GET",
+              "POST",
+              "PUT",
+              "PATCH",
+              "DELETE"
+            ],
+            "title": "Method",
+            "type": "string"
+          },
+          "path": {
+            "title": "Path",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "method",
+          "path"
+        ],
+        "title": "ResponseExpectation",
+        "type": "object"
+      },
+      "Step": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "enum": [
+              "select",
+              "fill",
+              "click",
+              "wait_for"
+            ],
+            "title": "Action",
+            "type": "string"
+          },
+          "target": {
+            "$ref": "#/$defs/Locator"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Value"
+          },
+          "side_effect": {
+            "default": false,
+            "title": "Side Effect",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "action",
+          "target"
+        ],
+        "title": "Step",
+        "type": "object"
+      },
+      "TemplateField": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$",
+            "title": "Name",
+            "type": "string"
+          },
+          "type": {
+            "enum": [
+              "string",
+              "integer"
+            ],
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "type"
+        ],
+        "title": "TemplateField",
+        "type": "object"
+      },
+      "UiField": {
+        "additionalProperties": false,
+        "properties": {
+          "locator": {
+            "$ref": "#/$defs/Locator"
+          },
+          "type": {
+            "default": "string",
+            "enum": [
+              "string",
+              "integer"
+            ],
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "locator"
+        ],
+        "title": "UiField",
+        "type": "object"
+      },
+      "ValueFrom": {
+        "additionalProperties": false,
+        "properties": {
+          "evidence": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Evidence"
+          },
+          "pointer": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Pointer"
+          },
+          "run": {
+            "anyOf": [
+              {
+                "const": "correlation_id",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Run"
+          }
+        },
+        "title": "ValueFrom",
+        "type": "object"
+      }
+    },
+    "additionalProperties": false,
+    "properties": {
+      "schema_version": {
+        "const": "1",
+        "title": "Schema Version",
+        "type": "string"
+      },
+      "id": {
+        "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$",
+        "title": "Id",
+        "type": "string"
+      },
+      "version": {
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,31}$",
+        "title": "Version",
+        "type": "string"
+      },
+      "objective": {
+        "maxLength": 500,
+        "minLength": 1,
+        "title": "Objective",
+        "type": "string"
+      },
+      "severity": {
+        "default": "high",
+        "enum": [
+          "low",
+          "medium",
+          "high",
+          "critical"
+        ],
+        "title": "Severity",
+        "type": "string"
+      },
+      "inputs": {
+        "patternProperties": {
+          "^[A-Za-z][A-Za-z0-9_-]{0,63}$": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9 _.-]{0,63}$",
+            "type": "string"
+          }
+        },
+        "title": "Inputs",
+        "type": "object"
+      },
+      "entry": {
+        "default": "/",
+        "title": "Entry",
+        "type": "string"
+      },
+      "correlation": {
+        "$ref": "#/$defs/Correlation"
+      },
+      "preconditions": {
+        "items": {
+          "$ref": "#/$defs/Assertion"
+        },
+        "maxItems": 16,
+        "title": "Preconditions",
+        "type": "array"
+      },
+      "steps": {
+        "items": {
+          "$ref": "#/$defs/Step"
+        },
+        "maxItems": 40,
+        "minItems": 1,
+        "title": "Steps",
+        "type": "array"
+      },
+      "ui_fields": {
+        "patternProperties": {
+          "^[A-Za-z][A-Za-z0-9_-]{0,63}$": {
+            "$ref": "#/$defs/UiField"
+          }
+        },
+        "title": "Ui Fields",
+        "type": "object"
+      },
+      "responses": {
+        "items": {
+          "$ref": "#/$defs/ResponseExpectation"
+        },
+        "maxItems": 8,
+        "title": "Responses",
+        "type": "array"
+      },
+      "assertions": {
+        "items": {
+          "$ref": "#/$defs/Assertion"
+        },
+        "maxItems": 40,
+        "minItems": 1,
+        "title": "Assertions",
+        "type": "array"
+      }
+    },
+    "required": [
+      "schema_version",
+      "id",
+      "version",
+      "objective",
+      "steps",
+      "assertions"
+    ],
+    "title": "Scenario",
+    "type": "object"
+  }
+}

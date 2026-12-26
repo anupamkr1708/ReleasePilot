@@ -2,6 +2,24 @@
 
 All notable changes to this project are documented here.
 
+## [Unreleased]
+
+### Added
+- Configuration-driven engine (`releasepilot/engine/`, `releasepilot target`): target profiles and scenario contracts (schema version 1), REST and SQLite evidence, typed assertions and incidents, digest-bound approval, a reviewed-file remediation and independent recovery verification.
+- Synthetic inventory and billing targets, a quote-desk profile, a fault-matrix script and real-browser tests.
+- CI: formatting, lint, types, dependency audits, a browser job with a coverage floor.
+
+### Security
+- The engine pins browser and evidence traffic to checked addresses.
+- `filelock` upgraded from 3.x to 4.5.0 for published advisories.
+
+### Changed
+- `home`, `atomic` and `save` moved to `releasepilot/files.py`; `core` re-exports them.
+- The packaging check excludes coverage data files.
+
+### Known
+- The quote-desk runner can still follow a cross-origin redirect; see `docs/ENGINEERING_AUDIT.md`.
+
 ## [1.3.0] - 2026-12-14
 
 ### Fixed

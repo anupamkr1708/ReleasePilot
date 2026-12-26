@@ -1,0 +1,41 @@
+{
+  "schema_version": "1",
+  "target": {
+    "id": "quote-desk-local",
+    "name": "Quote desk",
+    "environment": "local"
+  },
+  "connection": {
+    "base_url": "http://127.0.0.1:8765",
+    "allowed_origins": [
+      "http://127.0.0.1:8765"
+    ]
+  },
+  "evidence_sources": [
+    {
+      "adapter": "rest",
+      "id": "request",
+      "path": "/api/requests/{correlation_id}",
+      "absent": {
+        "status": 404,
+        "pointer": "/detail",
+        "equals": "request_not_found"
+      }
+    }
+  ],
+  "health": {
+    "path": "/api/health",
+    "pointer": "/ready",
+    "equals": true
+  },
+  "scenario_contracts": [
+    {
+      "id": "standard-quote",
+      "file": "scenarios/standard-quote.json"
+    },
+    {
+      "id": "member-quote",
+      "file": "scenarios/member-quote.json"
+    }
+  ]
+}

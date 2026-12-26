@@ -1,0 +1,47 @@
+{
+  "schema_version": "1",
+  "target": {
+    "id": "billing-local",
+    "name": "Subscription billing",
+    "environment": "local"
+  },
+  "connection": {
+    "base_url": "http://127.0.0.1:8772",
+    "allowed_origins": [
+      "http://127.0.0.1:8772"
+    ]
+  },
+  "workspace_env": "RP_BILLING_WORKSPACE",
+  "evidence_sources": [
+    {
+      "adapter": "rest",
+      "id": "subscriptions",
+      "path": "/v1/subscriptions?po_reference={correlation_id}",
+      "bearer_env": "BILLING_READ_TOKEN"
+    }
+  ],
+  "remediations": [
+    {
+      "operation": "apply_reviewed_file",
+      "id": "restore-price-list",
+      "target_file": "pricing.json",
+      "artifact": "reviewed/pricing.json",
+      "expected_base_sha256": [
+        "8e50250189065cf41da783992471fc92c9fa8bb5cf62979327d833719e9c6db4"
+      ],
+      "applies_when_failed": [
+        "stored-price"
+      ]
+    }
+  ],
+  "scenario_contracts": [
+    {
+      "id": "team-plan",
+      "file": "scenarios/team-plan.json"
+    },
+    {
+      "id": "starter-plan",
+      "file": "scenarios/starter-plan.json"
+    }
+  ]
+}

@@ -35,7 +35,7 @@ def skipped(rel: Path) -> bool:
     if any(p in SKIP_DIRS or p.endswith(".egg-info") for p in parts[:-1]):
         return True
     name = parts[-1]
-    if name in SKIP_NAMES or (name.startswith(".env.") and name != ".env.example") or name.endswith(SKIP_SUFFIXES) or ".sqlite-" in name:
+    if name in SKIP_NAMES or name == ".coverage" or name.startswith(".coverage.") or (name.startswith(".env.") and name != ".env.example") or name.endswith(SKIP_SUFFIXES) or ".sqlite-" in name:
         return True
     return parts[:2] == ("docs", "measured") and name != "README.md"
 

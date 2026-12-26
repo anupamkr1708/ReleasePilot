@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Stockroom</title><script src="/static/app.js" type="module"></script></head>
+<body><main>
+<h1>Stockroom reservations</h1>
+<form id="reserve">
+  <label for="sku">Item</label>
+  <select id="sku" required><option value="">Choose item</option><option value="WID-001">Widget</option><option value="GAD-002">Gadget</option></select>
+  <label for="units">Units to reserve</label><input id="units" type="text" inputmode="numeric" required>
+  <button type="submit">Reserve stock</button>
+  <!--extra-->
+</form>
+<p>Reserved units: <output aria-label="Reserved units" id="reserved"></output></p>
+<p>Remaining stock: <output aria-label="Remaining stock" id="remaining"></output></p>
+</main></body></html>

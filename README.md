@@ -65,6 +65,35 @@ The pricing and recovery demos also need the DevOps broker in a second terminal;
 .venv/bin/releasepilot replay member bug
 ```
 
+## Verify your own application
+
+`releasepilot target` takes everything application-specific from a versioned target profile and
+scenario contracts. It needs no model or API key. An application must expose uniquely named
+controls and a way to look up each run's record; anything else returns `inconclusive`.
+See [onboarding](docs/TARGET_ONBOARDING.md) and [architecture](docs/ARCHITECTURE.md).
+
+Try the inventory example, which starts with a seeded defect. In one terminal:
+
+```bash
+mkdir -p .rp/demo/inventory
+cp targets/inventory/reviewed/rules.seeded.json .rp/demo/inventory/rules.json
+APP_WORKSPACE="$PWD/.rp/demo/inventory" uv run uvicorn --factory --app-dir targets/inventory app:factory --port 8771
+```
+
+In another:
+
+```bash
+export RP_INVENTORY_WORKSPACE="$PWD/.rp/demo/inventory"
+uv run releasepilot target verify targets/inventory/profile.json reserve-widgets
+# Review the diff, then use the run id and digest that were printed.
+uv run releasepilot target approve <run-id> --digest <digest>
+uv run releasepilot target execute <run-id>
+```
+
+A process that can write the Docker socket is refused, as for the quote desk.
+The [fault matrix](docs/evaluation/engine-fault-matrix.md) covers synthetic, author-written
+cases only. It is a regression check, not a measure of accuracy on unseen applications.
+
 ## Evaluation
 
 ```bash
@@ -95,7 +124,7 @@ The first runs the synthetic matrix with no keys. The second uses a scripted pla
 
 ## Documentation
 
-[Setup](docs/SETUP.md) · [Demo and troubleshooting](docs/DEMO.md) · [Experiment design](docs/EXPERIMENT.md) · [Trust boundary](docs/TRUST_BOUNDARY.md) · [Hosted action boundary](docs/HOSTED_BOUNDARY.md) · [Dependency sources](docs/SOURCES.md) · [Changelog](CHANGELOG.md)
+[Setup](docs/SETUP.md) · [Demo and troubleshooting](docs/DEMO.md) · [Experiment design](docs/EXPERIMENT.md) · [Trust boundary](docs/TRUST_BOUNDARY.md) · [Hosted action boundary](docs/HOSTED_BOUNDARY.md) · [Dependency sources](docs/SOURCES.md) · [Changelog](CHANGELOG.md) · [Architecture](docs/ARCHITECTURE.md) · [Target onboarding](docs/TARGET_ONBOARDING.md) · [Engineering audit](docs/ENGINEERING_AUDIT.md) · [Implementation report](docs/IMPLEMENTATION_REPORT.md)
 
 ## Security model
 

@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Billing console</title><script src="/static/app.js" type="module"></script></head>
+<body><main>
+<h1>Start a subscription</h1>
+<section aria-label="Order details">
+  <label for="account">Account ID</label><input id="account" type="text">
+  <label for="po">Purchase order reference</label><input id="po" type="text">
+  <fieldset><legend>Plan</legend>
+    <label><input type="radio" name="plan" value="starter"> Starter</label>
+    <label><input type="radio" name="plan" value="team"> Team</label>
+  </fieldset>
+  <button type="button" id="review">Review order</button>
+</section>
+<section id="step2" aria-label="Order review" hidden>
+  <p>Quoted monthly price (cents): <output aria-label="Quoted price" id="quoted"></output></p>
+  <button type="button" id="confirm">Confirm subscription</button>
+  <p>Subscription state: <output aria-label="Subscription state" id="state"></output></p>
+</section>
+</main></body></html>

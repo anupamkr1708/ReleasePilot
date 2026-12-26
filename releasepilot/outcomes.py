@@ -13,6 +13,8 @@ A healthy customer journey after an unconfirmed action shows present health. It 
 not show which action caused it, so those two facts never merge into "succeeded".
 """
 
+from typing import Any
+
 # What is known about the approved action.
 SUCCEEDED = "succeeded"  # the action ran against the approved target and reported success
 ALREADY_SATISFIED = "already_satisfied"  # target was already in the desired state; this run wrote nothing attributable
@@ -30,7 +32,7 @@ _UNCONFIRMED = {"unconfirmed", "unconfirmed_previous_attempt"}
 CONCLUSIVE_FAIL = {"functional_regression", "failed_request", "service_unavailable"}
 
 
-def action_outcome(result, *, reply_lost=False, prior=None):
+def action_outcome(result: str | None, *, reply_lost: bool = False, prior: str | None = None) -> str:
     """Map a raw action result string to a typed outcome.
 
     reply_lost: the first engine reply was lost and a later read-only reconciliation
@@ -51,7 +53,7 @@ def action_outcome(result, *, reply_lost=False, prior=None):
     return UNCONFIRMED
 
 
-def verification_outcome(classification):
+def verification_outcome(classification: str | None) -> str:
     if classification is None:
         return NOT_RUN
     if classification == "pass":
@@ -61,14 +63,14 @@ def verification_outcome(classification):
     return INCONCLUSIVE
 
 
-def customer_health(verification):
+def customer_health(verification: str) -> str:
     """Present customer health from the latest verification, independent of cause."""
     return {PASSED: "healthy", FAILED: "unhealthy", INCONCLUSIVE: "unknown", NOT_RUN: "not_checked"}[
         verification
     ]
 
 
-def derive(approval, action, verification):
+def derive(approval: str, action: str | None, verification: str | None) -> str | None:
     """Overall recovery outcome. Returns None while there is nothing to derive."""
     if approval == "rejected":
         return "rejected"
@@ -89,7 +91,7 @@ def derive(approval, action, verification):
     return "succeeded" if action == SUCCEEDED else "recovered_unattributed"
 
 
-def summary(doc):
+def summary(doc: dict[str, Any]) -> dict[str, Any]:
     """Typed summary of a report. Reads both 1.0 reports and current ones.
 
     A report without report_schema was written by 1.0. Its stored `recovery` is shown
@@ -98,7 +100,7 @@ def summary(doc):
     legacy = doc.get("report_schema", 1) < 2
     rem = doc.get("remediation") or {}
     ver = doc.get("verification") or {}
-    out = {
+    out: dict[str, Any] = {
         "semantics": "legacy_1.0" if legacy else "typed_1.1",
         "approval": doc.get("approval"),
         "recovery": doc.get("recovery"),

@@ -24,3 +24,15 @@ def env(tmp_path):
     db = tmp_path / "q.sqlite"
     with TestClient(load_app(db).app) as c:
         yield c, AppBackend(c), db
+
+
+@pytest.fixture
+def proposed(tmp_path):
+    """An engine run with a proposed, unapproved repair against the seeded inventory fixture."""
+    from .engine_support import run, service, target
+
+    with target("inventory", tmp_path, defect=True) as running:
+        s, _ = service(tmp_path, running, "inventory")
+        report = run(s.verify(running.profile, "reserve-widgets"))
+        assert report["approval"]["state"] == "proposed"
+        yield s, running, report

@@ -1,0 +1,76 @@
+{
+  "schema_version": "1",
+  "target": {
+    "id": "inventory-local",
+    "name": "Stockroom reservations",
+    "environment": "local"
+  },
+  "connection": {
+    "base_url": "http://127.0.0.1:8771",
+    "allowed_origins": [
+      "http://127.0.0.1:8771"
+    ]
+  },
+  "workspace_env": "RP_INVENTORY_WORKSPACE",
+  "evidence_sources": [
+    {
+      "adapter": "rest",
+      "id": "reservation_api",
+      "path": "/api/reservations/{correlation_id}",
+      "absent": {
+        "status": 404,
+        "pointer": "/error",
+        "equals": "reservation_not_found"
+      }
+    },
+    {
+      "adapter": "sqlite",
+      "id": "reservation_db",
+      "database": "state.sqlite",
+      "table": "reservations",
+      "key_column": "reference",
+      "key": "{correlation_id}",
+      "columns": [
+        "reference",
+        "sku",
+        "units"
+      ]
+    },
+    {
+      "adapter": "rest",
+      "id": "stock",
+      "path": "/api/stock/{input.sku}"
+    }
+  ],
+  "health": {
+    "path": "/api/health",
+    "pointer": "/ready",
+    "equals": true
+  },
+  "remediations": [
+    {
+      "operation": "apply_reviewed_file",
+      "id": "restore-unit-rules",
+      "target_file": "rules.json",
+      "artifact": "reviewed/rules.json",
+      "expected_base_sha256": [
+        "bf45b9f464ebc0976971646b129e622d28762ac0d56d86ee6d56afba10930af9"
+      ],
+      "applies_when_failed": [
+        "db-units",
+        "api-units",
+        "stock-moved"
+      ]
+    }
+  ],
+  "scenario_contracts": [
+    {
+      "id": "reserve-widgets",
+      "file": "scenarios/reserve-widgets.json"
+    },
+    {
+      "id": "reserve-gadgets",
+      "file": "scenarios/reserve-gadgets.json"
+    }
+  ]
+}

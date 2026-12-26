@@ -18,7 +18,8 @@ dependencies = [
  "langgraph>=1.0,<2", "langgraph-checkpoint-sqlite>=3,<4",
  "langchain-mcp-adapters>=0.2,<0.3", "mcp>=1.25,<2",
  "langchain-google-genai>=4,<5", "langchain-groq>=1,<2",
- "httpx>=0.28,<1", "python-dotenv>=1,<2","filelock>=3.18,<4"
+ "httpx>=0.28,<1", "python-dotenv>=1,<2","filelock>=4.3,<5",
+ "jsonschema>=4.23,<5"
 ]
 [project.scripts]
 releasepilot = "releasepilot.cli:main"
@@ -28,6 +29,32 @@ build-backend = "hatchling.build"
 [tool.hatch.build.targets.wheel]
 packages = ["releasepilot"]
 [dependency-groups]
-dev = ["pytest>=8,<10"]
+dev = [
+    "mypy>=1.13,<2",
+    "pytest>=8,<10",
+    "pytest-cov>=6,<8",
+    "ruff>=0.8,<1",
+    "types-jsonschema>=4.23,<5",
+]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+
+[tool.ruff]
+target-version = "py311"
+line-length = 110
+extend-exclude = ["node_modules", ".rp"]
+
+[tool.ruff.lint]
+# Repository-wide: correctness rules only. The evaluation-frozen quote-desk files are
+# hashed, so they are not reformatted. CI applies the strict set to the engine.
+select = ["E9", "F63", "F7", "F82"]
+
+[tool.mypy]
+python_version = "3.11"
+strict = true
+files = ["releasepilot/engine", "releasepilot/files.py", "releasepilot/outcomes.py"]
+follow_imports = "silent"
+
+[tool.coverage.run]
+branch = true
+source = ["releasepilot"]

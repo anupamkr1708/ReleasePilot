@@ -1,18 +1,15 @@
 import hashlib
 import json
-import os
 import re
 import secrets
-import tempfile
 import tomllib
 import uuid
 from datetime import datetime, timezone
-from pathlib import Path
 from typing import Literal, NamedTuple
 from pydantic import BaseModel, ConfigDict, Field
+from .files import ROOT, atomic, home, save  # noqa: F401  (re-exported)
 from .reasons import Reason
 
-ROOT = Path(__file__).resolve().parents[1]
 CFG = tomllib.loads((ROOT / "config/local.toml").read_text())
 # Keys added in 1.1 fall back to defaults so an older local config still loads.
 L = {"submissions": 3, "reconcile_polls": 3, "reconcile_seconds": 4, "poll_seconds": 0.25, **CFG["limits"]}
@@ -45,12 +42,6 @@ def now():
     return datetime.now(timezone.utc).isoformat()
 
 
-def home():
-    p = Path(os.environ.get("RP_STATE", ROOT / ".rp")).resolve()
-    p.mkdir(parents=True, exist_ok=True, mode=0o700)
-    return p
-
-
 def run_id(s):
     if str(uuid.UUID(s)) != s:
         raise ValueError("Expected canonical run UUID")
@@ -59,23 +50,6 @@ def run_id(s):
 
 def folder(rid):
     return home() / "runs" / run_id(rid)
-
-
-def atomic(path, data):
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as f:
-        tmp = Path(f.name)
-        f.write(data.encode())
-        f.flush()
-        os.fsync(f.fileno())
-    try:
-        tmp.replace(path)
-    finally:
-        tmp.unlink(missing_ok=True)
-
-
-def save(path, obj):
-    atomic(path, json.dumps(obj, indent=2, ensure_ascii=True) + "\n")
 
 
 def digest(s):

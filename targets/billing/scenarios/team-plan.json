@@ -1,0 +1,152 @@
+{
+  "schema_version": "1",
+  "id": "team-plan",
+  "version": "1",
+  "severity": "critical",
+  "objective": "One confirmation creates exactly one active subscription at the listed monthly price.",
+  "inputs": {
+    "account": "AC-2041"
+  },
+  "steps": [
+    {
+      "action": "fill",
+      "target": {
+        "role": "textbox",
+        "name": "Account ID"
+      },
+      "value": "{input.account}"
+    },
+    {
+      "action": "fill",
+      "target": {
+        "role": "textbox",
+        "name": "Purchase order reference"
+      },
+      "value": "{correlation_id}"
+    },
+    {
+      "action": "click",
+      "target": {
+        "role": "radio",
+        "name": "Team"
+      }
+    },
+    {
+      "action": "click",
+      "target": {
+        "role": "button",
+        "name": "Review order"
+      }
+    },
+    {
+      "action": "click",
+      "target": {
+        "role": "button",
+        "name": "Confirm subscription"
+      },
+      "side_effect": true
+    }
+  ],
+  "ui_fields": {
+    "quoted": {
+      "locator": {
+        "role": "status",
+        "name": "Quoted price"
+      },
+      "type": "integer"
+    },
+    "state": {
+      "locator": {
+        "role": "status",
+        "name": "Subscription state"
+      }
+    }
+  },
+  "responses": [
+    {
+      "id": "subscribe",
+      "method": "POST",
+      "path": "/v1/subscriptions"
+    }
+  ],
+  "assertions": [
+    {
+      "id": "response-ok",
+      "evidence": "response:subscribe",
+      "pointer": "/status",
+      "op": "equals",
+      "expected": 200
+    },
+    {
+      "id": "exactly-one",
+      "evidence": "subscriptions",
+      "pointer": "/data",
+      "op": "length_equals",
+      "expected": 1
+    },
+    {
+      "id": "stored-price",
+      "evidence": "subscriptions",
+      "pointer": "/data/0/monthly_cents",
+      "op": "equals",
+      "expected": 4900
+    },
+    {
+      "id": "stored-account",
+      "evidence": "subscriptions",
+      "pointer": "/data/0/account",
+      "op": "equals",
+      "expected": "AC-2041"
+    },
+    {
+      "id": "stored-plan",
+      "evidence": "subscriptions",
+      "pointer": "/data/0/plan",
+      "op": "equals",
+      "expected": "team"
+    },
+    {
+      "id": "stored-reference",
+      "evidence": "subscriptions",
+      "pointer": "/data/0/po_reference",
+      "op": "equals",
+      "expected_from": {
+        "run": "correlation_id"
+      }
+    },
+    {
+      "id": "record-shape",
+      "evidence": "subscriptions",
+      "pointer": "/data/0",
+      "op": "matches_schema",
+      "expected": {
+        "type": "object",
+        "required": [
+          "account",
+          "plan",
+          "monthly_cents",
+          "status"
+        ],
+        "properties": {
+          "status": {
+            "const": "active"
+          }
+        }
+      }
+    },
+    {
+      "id": "ui-quoted",
+      "evidence": "ui",
+      "pointer": "/quoted",
+      "op": "equals",
+      "expected": 4900
+    },
+    {
+      "id": "ui-state",
+      "evidence": "ui",
+      "pointer": "/state",
+      "op": "equals",
+      "expected": "active"
+    }
+  ]
+}

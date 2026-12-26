@@ -6,6 +6,7 @@ import sys
 from dotenv import load_dotenv
 from pathlib import Path
 from . import eligibility, render
+from .engine import cli as target_cli
 from .core import CONTRACT, ROOT, VARIANT_RE, folder, home
 
 
@@ -80,6 +81,7 @@ def parser():
     s.add_argument("--manifest", help="experiment: operator manifest (live suite only)")
     s.add_argument("--allow-unfrozen", action="store_true")
     s.add_argument("--plan", action="store_true", help="print the run and quota plan, then stop")
+    target_cli.register(sub)
     return p
 
 
@@ -212,6 +214,8 @@ def main(argv=None):
         load_dotenv(ROOT / ".env", override=False)
         os.environ["LANGSMITH_TRACING"] = "false"
         os.environ["LANGCHAIN_TRACING_V2"] = "false"
+        if a.cmd == "target":
+            raise SystemExit(target_cli.run(a))
         asyncio.run(dispatch(a))
     except eligibility.Ineligible as exc:
         r = exc.result

@@ -1,0 +1,129 @@
+{
+  "schema_version": "1",
+  "id": "reserve-gadgets",
+  "version": "1",
+  "severity": "high",
+  "objective": "A reservation records exactly the requested units and reduces stock by the same amount.",
+  "inputs": {
+    "sku": "GAD-002",
+    "units": "2"
+  },
+  "correlation": {
+    "query_param": "ref"
+  },
+  "preconditions": [
+    {
+      "id": "enough-stock",
+      "evidence": "before:stock",
+      "pointer": "/available",
+      "op": "gte",
+      "expected": 4
+    }
+  ],
+  "steps": [
+    {
+      "action": "select",
+      "target": {
+        "role": "combobox",
+        "name": "Item"
+      },
+      "value": "{input.sku}"
+    },
+    {
+      "action": "fill",
+      "target": {
+        "role": "textbox",
+        "name": "Units to reserve"
+      },
+      "value": "{input.units}"
+    },
+    {
+      "action": "click",
+      "target": {
+        "role": "button",
+        "name": "Reserve stock"
+      },
+      "side_effect": true
+    }
+  ],
+  "ui_fields": {
+    "reserved": {
+      "locator": {
+        "role": "status",
+        "name": "Reserved units"
+      },
+      "type": "integer"
+    }
+  },
+  "responses": [
+    {
+      "id": "submit",
+      "method": "POST",
+      "path": "/api/reservations"
+    }
+  ],
+  "assertions": [
+    {
+      "id": "response-ok",
+      "evidence": "response:submit",
+      "pointer": "/status",
+      "op": "equals",
+      "expected": 200
+    },
+    {
+      "id": "response-once",
+      "evidence": "response:submit",
+      "pointer": "/count",
+      "op": "equals",
+      "expected": 1
+    },
+    {
+      "id": "db-units",
+      "evidence": "reservation_db",
+      "pointer": "/units",
+      "op": "equals",
+      "expected": 2
+    },
+    {
+      "id": "db-sku",
+      "evidence": "reservation_db",
+      "pointer": "/sku",
+      "op": "equals",
+      "expected": "GAD-002"
+    },
+    {
+      "id": "api-units",
+      "evidence": "reservation_api",
+      "pointer": "/units",
+      "op": "equals",
+      "expected": 2
+    },
+    {
+      "id": "api-correlated",
+      "evidence": "reservation_api",
+      "pointer": "/reference",
+      "op": "equals",
+      "expected_from": {
+        "run": "correlation_id"
+      }
+    },
+    {
+      "id": "ui-units",
+      "evidence": "ui",
+      "pointer": "/reserved",
+      "op": "equals",
+      "expected": 2
+    },
+    {
+      "id": "stock-moved",
+      "evidence": "stock",
+      "pointer": "/available",
+      "op": "equals",
+      "expected_from": {
+        "evidence": "before:stock",
+        "pointer": "/available"
+      },
+      "offset": -2
+    }
+  ]
+}
