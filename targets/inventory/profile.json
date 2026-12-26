@@ -1,5 +1,5 @@
 {
-  "schema_version": "2",
+  "schema_version": "3",
   "target": {
     "id": "inventory-local",
     "name": "Stockroom reservations",
@@ -27,6 +27,24 @@
         "status": 404,
         "pointer": "/error",
         "equals": "reservation_not_found"
+      },
+      "identity": {
+        "/reference": "key",
+        "/sku": "payload.sku"
+      },
+      "fields": {
+        "/reference": "string",
+        "/sku": "string",
+        "/units": "integer"
+      },
+      "visibility": {
+        "reads": 3,
+        "seconds": 12,
+        "delay": 0.05,
+        "pending": [
+          202,
+          503
+        ]
       }
     },
     {
@@ -40,12 +58,28 @@
         "reference",
         "sku",
         "units"
-      ]
+      ],
+      "identity": {
+        "/reference": "key",
+        "/sku": "payload.sku"
+      },
+      "fields": {
+        "/reference": "string",
+        "/sku": "string",
+        "/units": "integer"
+      }
     },
     {
       "adapter": "rest",
       "id": "stock",
-      "path": "/api/stock/{input.sku}"
+      "path": "/api/stock/{input.sku}",
+      "identity": {
+        "/sku": "payload.sku"
+      },
+      "fields": {
+        "/sku": "string",
+        "/available": "integer"
+      }
     }
   ],
   "health": {

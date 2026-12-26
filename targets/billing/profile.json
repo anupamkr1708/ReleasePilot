@@ -1,5 +1,5 @@
 {
-  "schema_version": "2",
+  "schema_version": "3",
   "target": {
     "id": "billing-local",
     "name": "Subscription billing",
@@ -23,7 +23,21 @@
       "adapter": "rest",
       "id": "subscriptions",
       "path": "/v1/subscriptions?po_reference={correlation_id}",
-      "bearer_env": "BILLING_READ_TOKEN"
+      "bearer_env": "BILLING_READ_TOKEN",
+      "collection": "/data",
+      "identity": {
+        "/po_reference": "key",
+        "/account": "payload.account",
+        "/plan": "payload.plan"
+      },
+      "fields": {
+        "/data": "array",
+        "/data/0": "object",
+        "/data/0/po_reference": "string",
+        "/data/0/account": "string",
+        "/data/0/plan": "string",
+        "/data/0/monthly_cents": "integer"
+      }
     }
   ],
   "remediations": [

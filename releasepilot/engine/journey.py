@@ -8,7 +8,6 @@ read-only evidence collection.
 from __future__ import annotations
 
 import asyncio
-import json
 import os
 import re
 import time
@@ -16,19 +15,20 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
-from urllib.parse import urlencode, urlsplit
+from urllib.parse import urlencode
 
 import httpx
 
 from . import evidence as sources
 from . import incidents
 from .assertions import AssertionResult, Evidence, evaluate, present, same, value_at, verdict
-from .browser import Browser, Session
+from .browser import Browser, Request, Session
 from .errors import EngineError, PolicyError
 from .netpolicy import Pinned, Resolver, origin_of, pin, system_resolver
-from .permissions import Grant
+from .original import verify_link
+from .permissions import Grant, arguments, digest
 from .snapshot import Node, Page
-from .spec import Assertion, Locator, Scenario, Step, Target, UiField
+from .spec import Assertion, Locator, RestSource, Scenario, Step, Target, UiField
 
 
 class Stop(Exception):
@@ -126,6 +126,7 @@ class Journey:
         }
         self.trace = Trace()
         self.calls = 0
+        self.cursor: list[Request] = []
         self.writes_dispatched = 0
         self.write_uncertain = False
         self.pins: list[Pinned] = []
@@ -145,11 +146,35 @@ class Journey:
             max_bytes=self.budgets.evidence_bytes,
             timeout=min(self.budgets.tool_seconds, 5),
             environ=self.environ,
+            instance=self.grant.instance,
+            payload=arguments(self.scenario, self.grant.key, self.scenario.mutation.payload)
+            if self.scenario.mutation
+            else {},
         )
 
     async def collect(self, ref: str, source_id: str, correlation: str | None) -> None:
         source = next(s for s in self.target.profile.evidence_sources if s.id == source_id)
-        item = await sources.ADAPTERS[source.adapter].collect(ref, source, self.context(correlation))
+        context = self.context(correlation)
+        try:
+            self.revalidate(self.grant)
+            item = await sources.ADAPTERS[source.adapter].collect(ref, source, context)
+            self.revalidate(self.grant)
+            if isinstance(source, RestSource) and source.linked_id and item.status == "observed":
+                verify_link(
+                    self.target,
+                    self.scenario,
+                    self.environ,
+                    self.grant,
+                    value_at(item.payload, source.linked_id),
+                )
+        except EngineError as exc:
+            item = context.record(
+                ref,
+                source.adapter,
+                "http" if source.adapter == "rest" else "application_state",
+                "unavailable",
+                detail=exc.code,
+            )
         self.evidence[ref] = item
         self.trace.add("evidence", ref=ref, status=item.status, detail=item.detail)
 
@@ -165,7 +190,7 @@ class Journey:
         if self.scenario.mutation:
             try:
                 status, body = await sources.fetch(self.pins[0], "/.well-known/rp-instance", {}, 4096, 3)
-                if status != 200 or json.loads(body) != {"instance": self.grant.instance[1:]}:
+                if status != 200 or sources.decode(body) != {"instance": self.grant.instance[1:]}:
                     return "health_check_failed"
             except (ValueError, EngineError, httpx.HTTPError) as exc:
                 self.trace.add("instance_unavailable", error=type(exc).__name__)
@@ -175,8 +200,8 @@ class Journey:
             return None
         try:
             status, body = await sources.fetch(self.pins[0], health.path, {}, 4096, 3)
-            document = json.loads(body)
-        except ValueError:
+            document = sources.decode(body)
+        except (ValueError, RecursionError):
             return "health_check_failed"
         except Exception as exc:  # transport and budget errors: the target did not answer
             self.trace.add("health_error", error=type(exc).__name__)
@@ -229,6 +254,8 @@ class Journey:
                 if step.side_effect:
                     if self.writes_dispatched or index != self.grant.step:
                         raise Stop("invalid_dispatch")
+                    self.spend()
+                    self.cursor = list(await session.requests())
                     self.claim(self.baseline)
                     self.revalidate(self.grant)
                     self.grant.check_time()
@@ -263,7 +290,7 @@ class Journey:
     async def settle(self, session: Session) -> None:
         """Collect response statuses and UI fields, polling until both are present."""
         wanted = self.scenario.responses
-        observed: dict[str, list[int]] = {}
+        observed: dict[str, list[int | None]] = {}
         ui: dict[str, Any] = {}
         unresolved: list[str] = list(self.scenario.ui_fields)
         for poll in range(self.budgets.wait_polls):
@@ -277,25 +304,22 @@ class Journey:
                     unresolved.append(name)
             self.spend()
             log = await session.requests()
-            foreign = 0
-            observed = {r.id: [] for r in wanted}
-            for request in log:
-                try:
-                    where = origin_of(request.url)
-                except PolicyError:
-                    continue  # data: and similar have no network destination
-                if where not in [p.origin for p in self.pins]:
-                    foreign += 1
-                    continue
-                for expectation in wanted:
-                    if (request.method, urlsplit(request.url).path) == (expectation.method, expectation.path):
-                        observed[expectation.id].append(request.status)
-            if not unresolved and all(observed.values()):
+            stable = log[: len(self.cursor)] == self.cursor
+            window = log[len(self.cursor) :] if stable else []
+            observed = {
+                r.id: [
+                    entry.status
+                    for entry in window
+                    if entry.method == r.method and entry.url == str(self.pins[0].origin) + r.path
+                ]
+                for r in wanted
+            }
+            if not unresolved and all(v and None not in v for v in observed.values()):
                 break
             if poll + 1 < self.budgets.wait_polls:
                 await asyncio.sleep(self.budgets.poll_seconds)
-        if foreign:
-            self.trace.add("foreign_requests", count=foreign)
+        if not stable:
+            self.trace.add("network_cursor_changed")
         context = self.context(self.correlation_id)
         if self.scenario.ui_fields:
             self.evidence["ui"] = context.record(
@@ -303,15 +327,48 @@ class Journey:
             )
         for expectation in wanted:
             seen = observed[expectation.id]
-            self.evidence[f"response:{expectation.id}"] = context.record(
-                f"response:{expectation.id}",
+            status = seen[0] if len(seen) == 1 and stable else None
+            proven = (
+                type(status) is int
+                and 100 <= status <= 599
+                and await self.receipt(expectation.method, expectation.path, status)
+            )
+            ref = f"response:{expectation.id}"
+            self.evidence[ref] = context.record(
+                ref,
                 "playwright",
                 "browser_network",
-                "observed" if seen else "unavailable",
-                detail=None if seen else "response_not_observed",
-                payload={"status": seen[-1], "count": len(seen)} if seen else None,
-                provenance={"method": expectation.method, "path": expectation.path},
+                "observed" if proven else "unavailable",
+                detail=None
+                if proven
+                else ("response_ambiguous" if not stable or len(seen) > 1 else "response_unproven"),
+                payload={"status": status, "count": 1} if proven else None,
+                provenance={"method": expectation.method, "matches": len(seen)},
             )
+
+    async def receipt(self, method: str, path: str, status: int) -> bool:
+        """MCP has no request id. Require corroboration from the one-shot fixture boundary."""
+        grant = self.grant
+        try:
+            code, body = await sources.fetch(
+                self.pins[0],
+                "/.well-known/rp-receipt",
+                {"X-RP-Operation": grant.operation_id},
+                4096,
+                min(3, self.budgets.tool_seconds),
+            )
+            expected = {
+                "operation": grant.operation_id,
+                "scope": grant.scope,
+                "instance": grant.instance,
+                "payload": grant.payload_digest,
+                "method": method,
+                "path": path,
+                "status": status,
+            }
+            return code == 200 and digest(sources.decode(body)) == digest(expected)
+        except (EngineError, httpx.HTTPError, ValueError, RecursionError):
+            return False
 
     async def drive(self) -> str | None:
         """Run the browser part. Returns a stop code, or None if every step completed."""
@@ -355,6 +412,12 @@ class Journey:
 
     # -- whole run ---------------------------------------------------------
 
+    @staticmethod
+    def _result(item: AssertionResult) -> dict[str, Any]:
+        return dict(
+            item.model_dump(), expected=sources.minimal(item.expected), actual=sources.minimal(item.actual)
+        )
+
     async def run(self) -> dict[str, Any]:
         profile, scenario = self.target.profile, self.scenario
         self.revalidate(self.grant)
@@ -367,14 +430,14 @@ class Journey:
         else:
             # An observation has no network capability. Only SQLite sources can compile here.
             self.pins = []
-        self.trace.add("destinations_pinned", origins=[str(p.origin) for p in self.pins])
+        self.trace.add("destinations_pinned", count=len(self.pins))
         results: list[AssertionResult] = []
         stop = await self.healthy()
         if stop is None and scenario.preconditions:
             for ref in self.refs(scenario.preconditions):
                 await self.collect(ref, ref.removeprefix("before:"), None)
             checks = [evaluate(a, self.evidence, self.correlation_id) for a in scenario.preconditions]
-            results_before = [c.model_dump() for c in checks]
+            results_before = [self._result(c) for c in checks]
             if any(c.result != "passed" for c in checks):
                 stop, results = "precondition_unmet", checks
         else:
@@ -385,10 +448,10 @@ class Journey:
                     await self.collect(ref, ref[7:], None)
             self.baseline = {
                 "preconditions": results_before,
-                "inputs": scenario.inputs,
+                "inputs_sha256": digest(scenario.inputs),
                 "before": {
                     ref: {
-                        a.pointer: value_at(item.payload, a.pointer)
+                        a.pointer: sources.minimal(value_at(item.payload, a.pointer))
                         for a in scenario.preconditions
                         if a.evidence == ref
                     }
@@ -437,7 +500,7 @@ class Journey:
             "writes_dispatched": self.writes_dispatched,
             "write_uncertain": self.write_uncertain,
             "preconditions": results_before,
-            "assertions": [r.model_dump() for r in results],
+            "assertions": [self._result(r) for r in results],
             "evidence": [sources.project(e, pointers.get(e.ref, set())).model_dump() for e in items],
             "incident": incident.model_dump() if incident else None,
             "timeline": self.trace.events,

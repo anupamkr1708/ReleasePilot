@@ -164,3 +164,12 @@ def test_the_journey_deadline_ends_as_inconclusive(tmp_path):
     assert (report["verdict"], report["reason_code"]) == ("inconclusive", "browser_timeout"), report[
         "timeline"
     ]
+
+
+@pytest.mark.parametrize("fault,verdict", [("delayed", "pass"), ("wrong_row", "inconclusive")])
+def test_bound_readback(tmp_path, fault, verdict):
+    with target("inventory", tmp_path, fault=fault) as running:
+        _, report = verify(tmp_path, running, "reserve-widgets")
+        assert report["verdict"] == verdict
+        assert running.boundary.attempts == running.boundary.accepted == 1
+        assert next(a for a in report["assertions"] if a["id"] == "response-ok")["result"] == "passed"

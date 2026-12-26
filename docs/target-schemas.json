@@ -194,6 +194,55 @@
       "RestSource": {
         "additionalProperties": false,
         "properties": {
+          "identity": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "maxProperties": 16,
+            "title": "Identity",
+            "type": "object"
+          },
+          "fields": {
+            "additionalProperties": {
+              "enum": [
+                "integer",
+                "string",
+                "object",
+                "array"
+              ],
+              "type": "string"
+            },
+            "maxProperties": 64,
+            "title": "Fields",
+            "type": "object"
+          },
+          "visibility": {
+            "$ref": "#/$defs/Visibility"
+          },
+          "collection": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Collection"
+          },
+          "linked_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Linked Id"
+          },
           "adapter": {
             "const": "rest",
             "title": "Adapter",
@@ -318,6 +367,28 @@
         "additionalProperties": false,
         "description": "Read-only single-row lookup. Identifiers are validated; no SQL is configurable.",
         "properties": {
+          "identity": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "maxProperties": 16,
+            "title": "Identity",
+            "type": "object"
+          },
+          "fields": {
+            "additionalProperties": {
+              "enum": [
+                "integer",
+                "string",
+                "object",
+                "array"
+              ],
+              "type": "string"
+            },
+            "maxProperties": 64,
+            "title": "Fields",
+            "type": "object"
+          },
           "adapter": {
             "const": "sqlite",
             "title": "Adapter",
@@ -423,12 +494,53 @@
         ],
         "title": "TargetInfo",
         "type": "object"
+      },
+      "Visibility": {
+        "additionalProperties": false,
+        "properties": {
+          "reads": {
+            "default": 1,
+            "maximum": 4,
+            "minimum": 1,
+            "title": "Reads",
+            "type": "integer"
+          },
+          "seconds": {
+            "default": 5,
+            "exclusiveMinimum": 0,
+            "maximum": 15,
+            "title": "Seconds",
+            "type": "number"
+          },
+          "delay": {
+            "default": 0.1,
+            "maximum": 1,
+            "minimum": 0.01,
+            "title": "Delay",
+            "type": "number"
+          },
+          "pending": {
+            "items": {
+              "enum": [
+                202,
+                425,
+                503
+              ],
+              "type": "integer"
+            },
+            "maxItems": 3,
+            "title": "Pending",
+            "type": "array"
+          }
+        },
+        "title": "Visibility",
+        "type": "object"
       }
     },
     "additionalProperties": false,
     "properties": {
       "schema_version": {
-        "const": "2",
+        "const": "3",
         "title": "Schema Version",
         "type": "string"
       },
@@ -736,12 +848,24 @@
           },
           "proof": {
             "$ref": "#/$defs/Proof"
+          },
+          "identity_fields": {
+            "minProperties": 1,
+            "patternProperties": {
+              "^[A-Za-z_][A-Za-z0-9_]{0,63}$": {
+                "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$",
+                "type": "string"
+              }
+            },
+            "title": "Identity Fields",
+            "type": "object"
           }
         },
         "required": [
           "path",
           "payload",
-          "proof"
+          "proof",
+          "identity_fields"
         ],
         "title": "Mutation",
         "type": "object"
@@ -1023,7 +1147,7 @@
         "default": null
       },
       "schema_version": {
-        "const": "2",
+        "const": "3",
         "title": "Schema Version",
         "type": "string"
       },

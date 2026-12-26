@@ -11,9 +11,9 @@ from pathlib import Path
 from typing import Any
 
 from .errors import EngineError, Refused
-from .evidence import now
+from .evidence import minimal, now
 from .permissions import Grant, arguments, storage
-from .spec import Proof, inside, load
+from .spec import Proof, Scenario, Target, inside, load
 
 
 def _lookup(path: Path, proof: Proof, key: str, payload: dict[str, str | int], limit: int) -> dict[str, Any]:
@@ -46,6 +46,29 @@ def _lookup(path: Path, proof: Proof, key: str, payload: dict[str, str | int], l
                 raise Refused("identity_mismatch", "missing linked record")
             return dict(linked[0])
         return row
+
+
+def verify_link(
+    target: Target, scenario: Scenario, environ: Mapping[str, str], grant: Grant, observed: Any
+) -> None:
+    mutation = scenario.mutation
+    if not mutation or not mutation.proof.link:
+        raise Refused("invalid_link", "no linked proof")
+    root, _ = storage(target, scenario, environ)
+    proof = mutation.proof
+    try:
+        row = _lookup(
+            inside(root, proof.database),
+            proof,
+            grant.key,
+            arguments(scenario, grant.key, mutation.payload),
+            target.profile.budgets.evidence_bytes,
+        )
+        key = row[mutation.proof.link.primary]
+    except (OSError, sqlite3.Error, ValueError, TypeError, KeyError, RecursionError) as exc:
+        raise Refused("source_unavailable", "link unavailable") from exc
+    if type(key) is not type(observed) or observed != key:
+        raise Refused("identity_mismatch", "different linked record")
 
 
 def assess(path: str, grant: Grant, record: dict[str, Any], environ: Mapping[str, str]) -> dict[str, Any]:
@@ -90,7 +113,7 @@ def assess(path: str, grant: Grant, record: dict[str, Any], environ: Mapping[str
                 and a["expected"] is not None
                 and a["pointer"].endswith("/" + proof.link.primary)
             ]
-            if receipt and receipt != [row[proof.link.primary]]:
+            if receipt and receipt != [minimal(row[proof.link.primary])]:
                 raise Refused("identity_mismatch", "receipt differs from the original")
         result["committed"] = True
         expected = arguments(scenario, grant.key, proof.invariants)

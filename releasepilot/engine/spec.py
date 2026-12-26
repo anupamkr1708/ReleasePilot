@@ -1,4 +1,4 @@
-"""Versioned target profiles and scenario contracts (schema_version "2").
+"""Versioned target profiles and scenario contracts (schema_version "3").
 
 Files are JSON. Unknown fields and duplicate keys are errors, so a typo never silently
 becomes "no check". Cross-reference rules below reject contracts that could report a
@@ -18,7 +18,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_valida
 
 from .errors import ConfigError
 
-SCHEMA_VERSION = "2"
+SCHEMA_VERSION = "3"
 MAX_FILE_BYTES = 65_536
 
 Identifier = Annotated[str, Field(pattern=r"^[A-Za-z][A-Za-z0-9_-]{0,63}$")]
@@ -32,7 +32,7 @@ Scalar = str | int | float | bool | None
 
 
 class Model(BaseModel):
-    model_config = ConfigDict(extra="forbid", frozen=True)
+    model_config = ConfigDict(extra="forbid", frozen=True, strict=True, allow_inf_nan=False)
 
 
 # ---------------------------------------------------------------- profile
@@ -76,7 +76,24 @@ class AbsentMarker(Model):
     equals: Scalar
 
 
-class RestSource(Model):
+class Visibility(Model):
+    reads: int = Field(default=1, ge=1, le=4)
+    seconds: float = Field(default=5, gt=0, le=15)
+    delay: float = Field(default=0.1, ge=0.01, le=1)
+    pending: list[Literal[202, 425, 503]] = Field(default_factory=list, max_length=3)
+
+
+class BoundSource(Model):
+    identity: dict[str, str] = Field(default_factory=dict, max_length=16)
+    fields: dict[str, Literal["integer", "string", "object", "array"]] = Field(
+        default_factory=dict, max_length=64
+    )
+
+
+class RestSource(BoundSource):
+    visibility: Visibility = Field(default_factory=Visibility)
+    collection: str | None = None
+    linked_id: str | None = None
     adapter: Literal["rest"]
     id: Identifier
     path: str
@@ -84,7 +101,7 @@ class RestSource(Model):
     bearer_env: EnvName | None = None
 
 
-class SqliteSource(Model):
+class SqliteSource(BoundSource):
     """Read-only single-row lookup. Identifiers are validated; no SQL is configurable."""
 
     adapter: Literal["sqlite"]
@@ -129,7 +146,7 @@ class ScenarioRef(Model):
 
 
 class Profile(Model):
-    schema_version: Literal["2"]
+    schema_version: Literal["3"]
     target: TargetInfo
     connection: Connection
     budgets: Budgets = Field(default_factory=Budgets)
@@ -165,6 +182,9 @@ class Locator(Model):
         if (self.name is None) == (self.template is None):
             raise ValueError("a locator needs exactly one of name or template")
         if self.template is not None:
+            residue = PLACEHOLDER.sub("", self.template)
+            if "{" in residue or "}" in residue or "}{" in self.template:
+                raise ValueError("malformed or adjacent captures")
             holes = PLACEHOLDER.findall(self.template)
             if len(set(holes)) != len(holes) or not all(h.isidentifier() for h in holes):
                 raise ValueError("template captures need unique identifiers")
@@ -280,12 +300,13 @@ class Mutation(Model):
     payload: dict[Identifier, str | int] = Field(min_length=1)
     key_header: Identifier | None = None
     proof: Proof
+    identity_fields: dict[SqlName, Identifier] = Field(min_length=1)
 
 
 class Scenario(Model):
     navigation_effect: Literal["read_only"]
     mutation: Mutation | None = None
-    schema_version: Literal["2"]
+    schema_version: Literal["3"]
     id: Identifier
     version: Version
     objective: str = Field(min_length=1, max_length=500)
@@ -361,7 +382,7 @@ def _read(path: Path, kind: str) -> tuple[dict[str, Any], bytes]:
     if version != SCHEMA_VERSION:
         raise ConfigError(
             "unsupported_schema_version",
-            f"{path} uses schema {version!r}. Migrate to v2 with instance, effects and proof bindings",
+            f"{path} uses schema {version!r}. Review v3 evidence and operation bindings",
         )
     return doc, data
 
@@ -418,6 +439,17 @@ def _placeholders(value: str, scenario: Scenario, where: str) -> None:
 def _path(value: str, where: str) -> None:
     ok = value.startswith("/") and not value.startswith("//") and "\\" not in value
     ok = ok and "#" not in value and ".." not in value.split("/")
+    route, sep, query = value.partition("?")
+    ok = ok and not re.search(r"[\s%]", value) and not set(route.split("/")) & {".", ".."}
+    if sep:
+        parts = query.split("&")
+        keys = [p.partition("=")[0] for p in parts]
+        _require(
+            len(keys) == len(set(keys))
+            and all(re.fullmatch(r"[A-Za-z][A-Za-z0-9_-]*=[^=&?]+", part) for part in parts),
+            "invalid_query",
+            where,
+        )
     _require(ok, "invalid_path", f"{where} must be an absolute path on the target origin")
 
 
@@ -581,6 +613,7 @@ def _cross_check(profile: Profile, scenario: Scenario) -> None:
             "unsupported_observer",
             name,
         )
+        _dependencies(profile, scenario, sources)
         return
     _require(len(writes) == 1, "multiple_writes", name)
     _require(writes[0].effect == "test_write" and "test_write" in permissions, "effect_denied", name)
@@ -619,6 +652,198 @@ def _cross_check(profile: Profile, scenario: Scenario) -> None:
             _placeholders(value, scenario, name)
     if proof.document:
         _require(proof.identity.get(proof.key) == "{correlation_id}", "key_binding", name)
+
+    _dependencies(profile, scenario, sources)
+
+
+def _dependencies(profile: Profile, scenario: Scenario, sources: dict[str, EvidenceSource]) -> None:
+    name = scenario.id
+    mutation = scenario.mutation
+    if profile.health:
+        _require(
+            not PLACEHOLDER.search(profile.health.path)
+            and "{" not in profile.health.path
+            and "}" not in profile.health.path
+            and profile.health.equals is not None,
+            "invalid_health",
+            name,
+        )
+    key = scenario.correlation.query_param
+    names = {x.partition("=")[0] for x in scenario.entry.partition("?")[2].split("&")}
+    _require(key not in names and not re.search(r"[{}]", scenario.entry), "invalid_query", name)
+    if mutation:
+        proof = mutation.proof
+        _require(not re.search(r"[?{}]", mutation.path), "mutation_route", name)
+        _require(
+            len(set(mutation.identity_fields.values())) == len(mutation.identity_fields)
+            and set(mutation.identity_fields) == set(proof.identity)
+            and all(
+                v in mutation.payload and mutation.payload[v] == proof.identity[k]
+                for k, v in mutation.identity_fields.items()
+            )
+            and set(mutation.identity_fields.values())
+            == {k for k, v in mutation.payload.items() if v != "{correlation_id}" or proof.document},
+            "payload_identity",
+            name,
+        )
+        _require(
+            mutation.key_header is not None or list(mutation.payload.values()).count("{correlation_id}") == 1,
+            "key_binding",
+            name,
+        )
+    edges: dict[tuple[str, str], set[tuple[str, str]]] = {}
+    used: set[str] = set()
+
+    def kind(ref: str, pointer: str) -> str:
+        if ref.startswith("response:"):
+            return "integer"
+        if ref == "ui":
+            parts = pointer.split("/")[1:]
+            field = scenario.ui_fields[parts[0]]
+            if field.locator.template:
+                for capture in field.locator.fields:
+                    if parts[1:] == [capture.name]:
+                        return capture.type
+                raise ConfigError("unknown_capture", name)
+            _require(len(parts) == 1, "unknown_capture", name)
+            return field.type
+        source = sources[ref.removeprefix("before:")]
+        used.add(source.id)
+        template = source.path if isinstance(source, RestSource) else source.key
+        if ref.startswith("before:"):
+            _require(
+                "{correlation_id}" not in template and "key" not in source.identity.values(),
+                "correlated_precondition",
+                name,
+            )
+        if isinstance(source, SqliteSource):
+            _require(pointer == "" or pointer in {"/" + c for c in source.columns}, "unknown_column", name)
+        if pointer == "":
+            return "object"
+        _require(
+            pointer in source.fields or (not mutation and not source.fields), "unknown_source_field", name
+        )
+        return source.fields.get(pointer, "unknown")
+
+    for a in scenario.preconditions + scenario.assertions:
+        left = (a.evidence, a.pointer)
+        actual = kind(*left)
+        dep = a.expected_from
+        if dep and dep.evidence:
+            right = (dep.evidence, dep.pointer or "")
+            edges.setdefault(left, set()).add(right)
+            expected = kind(*right)
+        elif dep:
+            expected = "string"
+        else:
+            expected = (
+                "integer" if type(a.expected) is int else "string" if isinstance(a.expected, str) else "other"
+            )
+        if a.offset is not None or a.op in NUMERIC_OPS:
+            _require(
+                expected == actual == "integer" and (a.offset is None or type(a.offset) is int),
+                "invalid_offset",
+                name,
+            )
+        if a.op == "length_equals":
+            _require(
+                actual == "array" and expected == "integer" and (dep is not None or a.expected >= 0),
+                "invalid_length",
+                name,
+            )
+        if a.op in {"equals", "not_equals"}:
+            _require(actual == "unknown" or actual == expected, "incompatible_reference", name)
+    while edges:
+        leaves = {node for node, refs in edges.items() if not refs.intersection(edges)}
+        _require(bool(leaves), "dependency_cycle", name)
+        for node in leaves:
+            del edges[node]
+    if mutation and mutation.proof.link:
+        _require(
+            any(
+                isinstance(sources[sid], RestSource) and getattr(sources[sid], "linked_id", None)
+                for sid in used
+            ),
+            "missing_link",
+            name,
+        )
+    for sid in used:
+        source = sources[sid]
+        for ptr in [*source.identity, *source.fields]:
+            _pointer(ptr, sid)
+            _require(bool(ptr), "invalid_pointer", sid)
+        if isinstance(source, SqliteSource):
+            _require(
+                all(p in {"/" + col for col in source.columns} for p in source.fields), "unknown_column", sid
+            )
+            _require(len(source.columns) == len(set(source.columns)), "duplicate_column", sid)
+            if mutation:
+                _require(source.database == mutation.proof.database, "storage_mismatch", sid)
+        else:
+            if source.absent:
+                _require(
+                    source.absent.status in {200, 404, 410}
+                    and source.absent.status not in source.visibility.pending
+                    and source.absent.equals is not None,
+                    "invalid_absence",
+                    sid,
+                )
+            if source.collection is not None:
+                _pointer(source.collection, sid)
+                _require(
+                    source.fields.get(source.collection) == "array"
+                    and any(
+                        a.evidence == sid
+                        and a.pointer == source.collection
+                        and a.op == "length_equals"
+                        and a.expected == 1
+                        for a in scenario.assertions
+                    ),
+                    "missing_uniqueness",
+                    sid,
+                )
+            if source.linked_id is not None:
+                _pointer(source.linked_id, sid)
+                _require(
+                    bool(mutation and mutation.proof.link and source.linked_id in source.fields),
+                    "invalid_link",
+                    sid,
+                )
+        if mutation:
+            template = source.path if isinstance(source, RestSource) else source.key
+            linked = isinstance(source, RestSource) and source.linked_id is not None
+            _require(
+                bool(source.identity)
+                and (("{correlation_id}" in template) == ("key" in source.identity.values() or linked)),
+                "missing_identity",
+                sid,
+            )
+            for ptr, binding in source.identity.items():
+                field = binding.removeprefix("payload.")
+                _require(
+                    binding == "key" or (binding.startswith("payload.") and field in mutation.payload),
+                    "unknown_identity",
+                    sid,
+                )
+                value = mutation.payload.get(field, "")
+                prefix = (
+                    source.collection + "/0" if isinstance(source, RestSource) and source.collection else ""
+                )
+                _require(
+                    source.fields.get(prefix + ptr) == ("integer" if type(value) is int else "string"),
+                    "identity_type",
+                    sid,
+                )
+            for hole in PLACEHOLDER.findall(template):
+                if hole != "correlation_id":
+                    _require(
+                        any(
+                            v == "{" + hole + "}" and "payload." + k in source.identity.values()
+                            for k, v in mutation.payload.items()
+                        ),
+                        "missing_identity",
+                        sid,
+                    )
 
 
 def _check_schema(schema: dict[str, Any], where: str) -> None:

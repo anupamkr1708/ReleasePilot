@@ -1,5 +1,5 @@
 {
-  "schema_version": "2",
+  "schema_version": "3",
   "id": "reserve-widgets",
   "version": "1",
   "severity": "high",
@@ -147,6 +147,10 @@
         "units": 3
       },
       "database": "state.sqlite"
+    },
+    "identity_fields": {
+      "sku": "sku",
+      "requested_units": "units"
     }
   }
 }

@@ -32,14 +32,14 @@ REQUIRED_TOOLS = {
     "browser_type": {"ref", "text"},
     "browser_network_requests": {"includeStatic"},
 }
-REQUEST = re.compile(r"^\[([A-Z]+)\] (\S+) => \[(\d{3})\]", re.M)
+REQUEST = re.compile(r"^\[([A-Z]+)\] (\S+)(?: => \[([1-5][0-9]{2})\](?=\s|$))?", re.M)
 
 
 @dataclass(frozen=True)
 class Request:
     method: str
     url: str
-    status: int
+    status: int | None
 
 
 class Session(Protocol):
@@ -137,7 +137,7 @@ class McpSession:
 
     async def requests(self) -> list[Request]:
         text = await self._call("browser_network_requests", {"includeStatic": True})
-        return [Request(m, u, int(s)) for m, u, s in REQUEST.findall(text)]
+        return [Request(m, u, int(s) if s else None) for m, u, s in REQUEST.findall(text)]
 
 
 class PlaywrightBrowser:

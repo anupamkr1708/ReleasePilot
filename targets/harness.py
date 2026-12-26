@@ -65,9 +65,10 @@ class Boundary:
         self.permits: dict[str, tuple[Grant, Path, Mutation]] = {}
         self.attempts = 0
         self.accepted = 0
+        self.receipts: dict[str, dict[str, Any]] = {}
         self.identity = uuid.uuid4().hex
 
-    def admit(self, request: Request, body: Any) -> bool:
+    def admit(self, request: Request, body: Any) -> Grant | None:
         with self.lock:
             self.attempts += 1
             for grant, path, mutation in list(self.permits.values()):
@@ -87,20 +88,38 @@ class Boundary:
                 if row and row[0] == grant.model_dump_json() and time.time() < grant.expires:
                     del self.permits[grant.grant_id]
                     self.accepted += 1
-                    return True
-            return False
+                    return grant
+            return None
 
     async def guard(self, request: Request, call_next: Any) -> Any:
         if request.method == "GET" and request.url.path == "/.well-known/rp-instance":
             return JSONResponse({"instance": self.identity})
+        if request.method == "GET" and request.url.path == "/.well-known/rp-receipt":
+            with self.lock:
+                receipt = self.receipts.get(request.headers.get("X-RP-Operation", ""))
+            return JSONResponse(receipt, status_code=200 if receipt else 404)
+        grant = None
         if request.method not in {"GET", "HEAD"}:
             try:
-                ok = self.admit(request, await request.json())
+                grant = self.admit(request, await request.json())
             except (ValueError, sqlite3.Error):
-                ok = False
-            if not ok:
+                grant = None
+            if not grant:
                 return JSONResponse({"error": "operation_denied"}, status_code=403)
-        return await call_next(request)
+        response = await call_next(request)
+        response.headers["X-RP-Instance"] = "i" + self.identity
+        if grant:
+            with self.lock:
+                self.receipts[grant.operation_id] = {
+                    "operation": grant.operation_id,
+                    "instance": "i" + self.identity,
+                    "scope": grant.scope,
+                    "payload": grant.payload_digest,
+                    "method": request.method,
+                    "path": request.url.path,
+                    "status": response.status_code,
+                }
+        return response
 
 
 @dataclass

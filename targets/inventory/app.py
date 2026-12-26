@@ -57,6 +57,7 @@ def create_app(workspace: Path, fault: str = "") -> FastAPI:
             time.sleep(1.5)
         if fault == "hang":
             time.sleep(30)
+            return JSONResponse({"error": "timeout"}, status_code=504)
         units = body.units * rules()["units_multiplier"]
         with closing(connect()) as db, db:
             if fault != "drop_write":
@@ -68,8 +69,14 @@ def create_app(workspace: Path, fault: str = "") -> FastAPI:
         shown = body.units + 1 if fault == "ui_wrong" else body.units
         return {"units": shown, "remaining": left}
 
+    pending = fault == "delayed"
+
     @app.get("/api/reservations/{reference}")
     def reservation(reference: str):
+        nonlocal pending
+        if pending:
+            pending = False
+            return JSONResponse({"pending": True}, status_code=202)
         if fault == "evidence_down":
             return JSONResponse({"error": "unavailable"}, status_code=503)
         with closing(connect()) as db:
@@ -78,7 +85,7 @@ def create_app(workspace: Path, fault: str = "") -> FastAPI:
             ).fetchone()
         if row is None:
             return JSONResponse({"error": "reservation_not_found"}, status_code=404)
-        return {"reference": row[0], "sku": row[1], "units": row[2]}
+        return {"reference": row[0], "sku": "other" if fault == "wrong_row" else row[1], "units": row[2]}
 
     @app.get("/api/stock/{sku}")
     def stock(sku: str):

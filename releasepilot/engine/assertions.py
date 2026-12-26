@@ -63,7 +63,13 @@ def resolve(document: Any, pointer: str) -> Any:
         token = token.replace("~1", "/").replace("~0", "~")
         if isinstance(current, dict) and token in current:
             current = current[token]
-        elif isinstance(current, list) and token.isdigit() and str(int(token)) == token:
+        elif (
+            isinstance(current, list)
+            and len(token) <= 10
+            and token.isascii()
+            and token.isdecimal()
+            and str(int(token)) == token
+        ):
             if int(token) >= len(current):
                 return _MISSING
             current = current[int(token)]

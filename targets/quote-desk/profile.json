@@ -1,5 +1,5 @@
 {
-  "schema_version": "2",
+  "schema_version": "3",
   "target": {
     "id": "quote-desk-local",
     "name": "Quote desk",
@@ -25,6 +25,15 @@
         "status": 404,
         "pointer": "/detail",
         "equals": "request_not_found"
+      },
+      "identity": {
+        "/quote/customer": "payload.customer"
+      },
+      "linked_id": "/quote/id",
+      "fields": {
+        "/quote/id": "string",
+        "/quote/amount": "integer",
+        "/quote/customer": "string"
       }
     }
   ],

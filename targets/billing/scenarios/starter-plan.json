@@ -1,5 +1,5 @@
 {
-  "schema_version": "2",
+  "schema_version": "3",
   "id": "starter-plan",
   "version": "1",
   "severity": "critical",
@@ -175,6 +175,11 @@
         "status": "active"
       },
       "database": "events.sqlite"
+    },
+    "identity_fields": {
+      "account": "account",
+      "po_reference": "po_reference",
+      "plan": "plan"
     }
   }
 }

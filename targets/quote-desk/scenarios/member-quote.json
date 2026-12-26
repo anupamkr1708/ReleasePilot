@@ -1,5 +1,5 @@
 {
-  "schema_version": "2",
+  "schema_version": "3",
   "id": "member-quote",
   "version": "1",
   "severity": "high",
@@ -125,6 +125,9 @@
         "amount": 90
       },
       "database": "quotes.sqlite"
+    },
+    "identity_fields": {
+      "customer": "customer"
     }
   }
 }
