@@ -2,13 +2,15 @@
 
 from __future__ import annotations
 
+import hashlib
+import re
 from pathlib import Path
 from typing import Any
 
 from .. import outcomes
 from ..files import atomic, save
 
-REPORT_SCHEMA = "releasepilot.engine.report/2"
+REPORT_SCHEMA = "releasepilot.engine.report/3"
 
 
 def compose(
@@ -61,60 +63,83 @@ def compose(
     return document
 
 
-def summary(document: dict[str, Any]) -> str:
-    lines = [
-        f"# {document['target']['name']}: {document['scenario']['id']}",
-        "",
-        f"Run `{document['run_id']}`",
-        f"Verdict: **{document['verdict']}** (`{document['reason_code']}`)",
+def reference(value: str) -> str:
+    return hashlib.sha256(value.encode()).hexdigest()[:16]
+
+
+def public(document: dict[str, Any]) -> dict[str, Any]:
+    """One export boundary, including when rebuilding a historical private record."""
+    view = {
+        key: document.get(key)
+        for key in (
+            "run_id",
+            "historical_verdict",
+            "verdict",
+            "reason_code",
+            "dispatch_outcome",
+            "remediation_outcome",
+            "recovery",
+            "duration_s",
+            "writes_dispatched",
+            "write_uncertain",
+        )
+    }
+    view.update(schema=REPORT_SCHEMA, proposal=None, approval=None)
+    view["operation_ref"] = reference(document.get("operation_id") or document["run_id"])
+    view["assertions"] = [
+        dict(ref=reference(a["id"]), result=a["result"], code=a["code"])
+        for a in document.get("assertions", [])
     ]
-    if document["verdict"] == "inconclusive":
-        lines.append("Inconclusive means no conclusion either way; it is not a pass.")
-    lines += [f"Dispatch: {document['dispatch_outcome']}", f"Remediation: {document['remediation_outcome']}"]
-    if document["assertions"]:
-        lines += ["", "## Assertions", ""]
-        for a in document["assertions"]:
-            detail = (
-                f"expected {a['expected']!r}, saw {a['actual']!r}" if a["result"] == "failed" else a["code"]
-            )
-            lines.append(f"- {a['result']}: `{a['id']}` on {a['evidence']} [{a['evidence_id']}] {detail}")
-    incident = document.get("incident")
-    if incident:
-        lines += [
-            "",
-            "## Incident",
-            "",
-            f"`{incident['category']}`, severity {incident['severity']}, {incident['certainty']}",
-        ]
-        lines += [f"- {step}" for step in incident["investigation_steps"]]
-    proposal = document.get("proposal")
-    if proposal:
+    view["verifications"] = [
+        {"verdict": v["verdict"], "reason_code": v.get("reason_code")}
+        for v in document.get("verifications", [])
+    ]
+    if original := document.get("original_verification"):
+        view["original_verification"] = {
+            key: original.get(key) for key in ("verdict", "reason_code", "business", "committed")
+        }
+    if proposal := document.get("proposal"):
+        view["proposal"] = {
+            k: v
+            for k in ("digest", "review_sha256")
+            if isinstance(v := proposal.get(k), str) and re.fullmatch("[0-9a-f]{64}", v)
+        }
+        view["approval"] = {"state": document["approval"]["state"]}
+    return view
+
+
+def summary(document: dict[str, Any]) -> str:
+    d = public(document)
+    lines = [
+        "# Verification",
+        "",
+        f"Run `{d['run_id']}`",
+        f"Verdict: **{d['verdict']}** (`{d['reason_code']}`)",
+        f"Dispatch: {d['dispatch_outcome']}",
+        f"Remediation: {d['remediation_outcome']}",
+    ]
+    if d["verdict"] == "inconclusive":
+        lines.append("An inconclusive result is not a pass.")
+    lines += [f"- {a['ref']} {a['result']} ({a['code']})" for a in d["assertions"]]
+    if proposal := d["proposal"]:
         lines += [
             "",
             "## Proposed operation",
-            "",
-            f"`{proposal['operation']}` ({proposal['remediation_id']}), "
-            f"state: {document['approval']['state']}",
-            f"Digest: `{proposal['digest']}`",
-            "",
-            "```diff",
-            proposal["dry_run"].rstrip(),
-            "```",
+            f"Digest: `{proposal.get('digest')}`",
+            f"Approval state: {d['approval']['state']}",
         ]
-    elif document.get("proposal_unavailable"):
-        lines += ["", f"No operation proposed: `{document['proposal_unavailable']}`."]
-    if document.get("verifications"):
-        lines += ["", "## Independent verification", ""]
-        lines += [
-            f"- attempt {n}: {v['verdict']} (`{v['reason_code']}`)"
-            for n, v in enumerate(document["verifications"], 1)
-        ]
-    if document.get("recovery"):
-        lines += ["", f"Recovery: **{document['recovery']}**"]
-    lines += ["", f"Duration: {document['duration_s']} s", ""]
-    return "\n".join(lines)
+        if "review_sha256" in proposal:
+            lines.append(f"Read privately with `releasepilot target review {d['run_id']}` before approving.")
+        else:
+            lines.append("Historical plan. New review required.")
+    lines += [
+        f"- attempt {i}: {v['verdict']} ({v['reason_code']})" for i, v in enumerate(d["verifications"], 1)
+    ]
+    if d["recovery"]:
+        lines.append(f"Recovery: **{d['recovery']}**")
+    return "\n".join(lines) + "\n"
 
 
 def export(directory: Path, document: dict[str, Any]) -> None:
-    save(directory / "report.json", document)
+    save(directory / "report.json", public(document))
     atomic(directory / "summary.md", summary(document))

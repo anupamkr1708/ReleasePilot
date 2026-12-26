@@ -29,7 +29,7 @@ def register(subparsers: Any) -> None:
     s.add_argument("scenario")
     s.add_argument("--grant", required=True, help="pre-issued single-use operator grant ID")
     sub.add_parser("pending", help="list unresolved business runs")
-    for verb in ("observe", "show", "approve", "reject", "execute", "reconcile", "reverify"):
+    for verb in ("observe", "review", "show", "approve", "reject", "execute", "reconcile", "reverify"):
         s = sub.add_parser(verb)
         s.add_argument("run_id")
         if verb == "approve":
@@ -75,6 +75,9 @@ async def _dispatch(a: argparse.Namespace) -> int:
     if a.target_cmd == "purge":
         print(json.dumps({"removed": service.purge(a.older_than_days)}))
         return EXIT_OK
+    if a.target_cmd == "review":
+        print(service.review(a.run_id), end="")
+        return EXIT_OK
     if a.target_cmd == "verify":
         document = await service.verify(a.profile, a.scenario, grant_id=a.grant)
     elif a.target_cmd == "observe":
@@ -92,7 +95,11 @@ async def _dispatch(a: argparse.Namespace) -> int:
     else:
         document = await service.reverify(a.run_id)
     if a.target_cmd == "show" and a.json:
-        print(json.dumps(document, indent=2))
+        view = reports.public(document)
+        if view["approval"]:
+            # The explicitly requested local audit includes the deciding operator.
+            view["approval"]["decided_by"] = document["approval"]["decided_by"]
+        print(json.dumps(view, indent=2))
     else:
         print(reports.summary(document))
     if a.target_cmd == "verify":
@@ -108,5 +115,5 @@ def run(a: argparse.Namespace) -> int:
     try:
         return asyncio.run(_dispatch(a))
     except EngineError as exc:
-        print(f"{exc.code}: {exc.message}", file=sys.stderr)
+        print(exc.code, file=sys.stderr)
         return EXIT_ERROR

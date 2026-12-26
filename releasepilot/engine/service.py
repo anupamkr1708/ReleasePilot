@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Any, NoReturn
 
 from filelock import FileLock, Timeout
+from pydantic import ValidationError
 
 from .. import outcomes
 from . import report as reports
@@ -23,7 +24,7 @@ from .journey import Journey
 from .netpolicy import Resolver, system_resolver
 from .original import assess
 from .permissions import Grant
-from .remediation import Plan, RemediationAdapter, ReviewedFile
+from .remediation import Plan, RemediationAdapter, ReviewedFile, review_text
 from .spec import Target, load
 from .store import Store
 
@@ -53,7 +54,7 @@ class Service:
         self.unfinished = self.store.pending()
         self.resolver = resolver
         self.environ = environ
-        reviewed = ReviewedFile(state)
+        reviewed = ReviewedFile(state, self._guard)
         self.adapters: dict[str, RemediationAdapter] = {reviewed.operation: reviewed}
 
     def _lock(self, run_id: str) -> FileLock:
@@ -71,16 +72,38 @@ class Service:
             return None, "verdict_not_actionable"
         failed = {a["id"] for a in result["assertions"] if a["result"] == "failed"}
         matching = [r for r in target.profile.remediations if failed <= set(r.applies_when_failed)]
+        if not failed:
+            return None, "no_proven_invariant"
         if len(matching) != 1:
             return None, "no_declared_capability" if not matching else "ambiguous_capability"
         declared = matching[0]
         try:
+            binding = self.store.business(run_id)
+            if not binding:
+                return None, "binding_missing"
+            grant: Grant = binding["grant"]
+            grant.validate_binding(target, target.scenario(grant.scenario), self.environ)
             plan = self.adapters[declared.operation].plan(target, declared, self.environ)
+            approval_id = str(uuid.uuid4())
+            expires = time.time() + target.profile.policy.approval_ttl_seconds
+            plan = plan.model_copy(
+                update={
+                    "approval_id": approval_id,
+                    "expires": expires,
+                    "run_id": run_id,
+                    "profile_name": Path(self.store.run(run_id)["profile_path"]).name,
+                    "scenario": grant.scenario,
+                    "storage_id": grant.workspace,
+                    "business_id": grant.operation_id,
+                }
+            )
+            self.adapters[declared.operation].check(target, plan, self.environ)
         except Refused as exc:
             return None, exc.code
         profile = target.profile
         body = {
-            "approval_id": str(uuid.uuid4()),
+            "approval_id": approval_id,
+            "instance": target.profile.target.instance,
             "run_id": run_id,
             "target_id": profile.target.id,
             "environment": profile.target.environment,
@@ -88,7 +111,7 @@ class Service:
             "plan": plan.model_dump(),
             "policy_version": profile.policy.version,
             "contract_sha256": target.sha256,
-            "expires_at": time.time() + profile.policy.approval_ttl_seconds,
+            "expires_at": expires,
         }
         return {"body": body, "digest": canonical_digest(body)}, None
 
@@ -103,8 +126,8 @@ class Service:
             "run_id": run_id,
             "started": now(),
             "finished": None,
-            "target": target.profile.target.model_dump(),
-            "scenario": {"id": scenario.id, "version": scenario.version, "objective": scenario.objective},
+            "target": {"id": target.profile.target.id, "environment": target.profile.target.environment},
+            "scenario": {"id": scenario.id, "version": scenario.version},
             "contract_sha256": target.sha256,
             "verdict": "inconclusive",
             "reason_code": "interrupted",
@@ -168,6 +191,12 @@ class Service:
             raise Refused("no_proposal", "this run has no proposed operation")
         return operation
 
+    def review(self, run_id: str) -> str:
+        with self._lock(run_id):
+            operation = self._operation(run_id)
+            _, plan = self._binding(run_id, operation)
+            return review_text(self.store.directory, plan.review_sha256)
+
     def approve(self, run_id: str, digest: str, operator: str) -> dict[str, Any]:
         """The operator repeats the digest of what they reviewed."""
         with self._lock(run_id):
@@ -175,10 +204,13 @@ class Service:
             if digest != operation["digest"]:
                 raise Refused("digest_mismatch", "the digest does not name this proposal")
             if operation["state"] == "approved":
+                self._validated(run_id, operation)
                 return self.report(run_id)
             if operation["state"] == "proposed" and time.time() >= operation["expires"]:
                 self.store.transition(run_id, "proposed", "expired")
                 raise Refused("approval_expired", "the proposal expired; verify again")
+            if operation["state"] == "proposed":
+                self._validated(run_id, operation)
             self.store.transition(run_id, "proposed", "approved", unexpired=True, decided_by=operator[:64])
         return self.report(run_id)
 
@@ -194,6 +226,69 @@ class Service:
         self.store.transition(run_id, state, "expired" if code == "approval_expired" else "invalidated")
         raise Refused(code, message)
 
+    def _binding(self, run_id: str, operation: dict[str, Any]) -> tuple[Target, Plan]:
+        body = operation["body"]
+        if canonical_digest(body) != operation["digest"] or body.get("run_id") != run_id:
+            raise PreconditionFailed("intent_altered", "stored intent differs")
+        try:
+            plan = Plan.model_validate(body["plan"])
+        except (ValidationError, KeyError) as exc:
+            raise PreconditionFailed("binding_missing", "a new review is required") from exc
+        try:
+            path = Path(self.store.run(run_id)["profile_path"])
+            target = load(path)
+        except (OSError, ConfigError) as exc:
+            raise PreconditionFailed("target_changed", "profile cannot be verified") from exc
+        business = self.store.business(run_id)
+        info = target.profile.target
+        if not business or (
+            plan.run_id != run_id
+            or plan.approval_id != operation["approval_id"]
+            or plan.approval_id != body.get("approval_id")
+            or plan.expires != operation["expires"]
+            or plan.expires != body.get("expires_at")
+            or plan.operation != body.get("operation")
+            or plan.operation not in self.adapters
+            or target.sha256 != body.get("contract_sha256")
+            or target.sha256 != plan.contract
+            or plan.profile_name != path.name
+            or info.instance != body.get("instance")
+            or info.id != body.get("target_id")
+            or info.environment != body.get("environment")
+            or "remediation_write" not in info.allowed_effects
+            or target.profile.policy.version != body.get("policy_version")
+        ):
+            raise PreconditionFailed("target_changed", "repair binding differs")
+        grant: Grant = business["grant"]
+        if (
+            grant.operation_id != plan.business_id
+            or grant.workspace != plan.storage_id
+            or grant.scenario != plan.scenario
+        ):
+            raise PreconditionFailed("target_changed", "original storage binding differs")
+        try:
+            grant.validate_binding(target, target.scenario(grant.scenario), self.environ)
+        except Refused as exc:
+            if exc.code == "workspace_not_configured":
+                raise
+            raise PreconditionFailed(exc.code, "managed instance differs") from exc
+        return target, plan
+
+    def _guard(self, plan: Plan) -> None:
+        op = self._operation(plan.run_id)
+        if op["state"] != "claimed" or self._binding(plan.run_id, op)[1] != plan:
+            raise PreconditionFailed("intent_altered", "claim changed before dispatch")
+
+    def _validated(self, run_id: str, operation: dict[str, Any]) -> tuple[Target, Plan]:
+        try:
+            target, plan = self._binding(run_id, operation)
+            if time.time() >= plan.expires:
+                raise PreconditionFailed("approval_expired", "the approval expired")
+            self.adapters[plan.operation].check(target, plan, self.environ)
+            return target, plan
+        except PreconditionFailed as exc:
+            self._invalidate(run_id, operation["state"], exc.code, exc.message)
+
     async def execute(self, run_id: str) -> dict[str, Any]:
         try:
             with self._lock(run_id):
@@ -204,35 +299,13 @@ class Service:
 
     async def _execute(self, run_id: str) -> None:
         operation = self._operation(run_id)
-        state, body = operation["state"], operation["body"]
+        state = operation["state"]
         if state == "claimed":
             raise Refused("claim_unresolved", "an earlier execution stopped; use reconcile")
         if state != "approved":
             raise Refused("not_approved", f"the operation is {state}")
-        if canonical_digest(body) != operation["digest"] or body["run_id"] != run_id:
-            self._invalidate(run_id, state, "intent_altered", "stored intent does not match its digest")
-        if time.time() >= body["expires_at"]:
-            self._invalidate(run_id, state, "approval_expired", "the approval expired")
-        try:
-            target = load(self.store.run(run_id)["profile_path"])
-        except ConfigError as exc:
-            self._invalidate(run_id, state, "target_changed", exc.message)
-        if (
-            target.sha256 != body["contract_sha256"]
-            or target.profile.target.id != body["target_id"]
-            or target.profile.target.environment != body["environment"]
-        ):
-            self._invalidate(run_id, state, "target_changed", "profile or contract changed since approval")
-        business = self.store.business(run_id)
-        if not business or "remediation_write" not in target.profile.target.allowed_effects:
-            raise Refused("repair_denied", "no remediation capability")
-        business["grant"].validate_binding(target, target.scenario(business["grant"].scenario), self.environ)
-        plan = Plan.model_validate(body["plan"])
+        target, plan = self._validated(run_id, operation)
         adapter = self.adapters[plan.operation]
-        try:
-            adapter.check(target, plan, self.environ)
-        except PreconditionFailed as exc:  # other refusals (configuration) leave the approval intact
-            self._invalidate(run_id, state, exc.code, exc.message)
         # Claim exactly once, before the side effect. From here a crash means "unconfirmed".
         self.store.transition(run_id, "approved", "claimed", unexpired=True)
         try:
@@ -254,11 +327,10 @@ class Service:
                 operation = self._operation(run_id)
                 if operation["state"] != "claimed":
                     raise Refused("nothing_to_reconcile", f"the operation is {operation['state']}")
-                plan = Plan.model_validate(operation["body"]["plan"])
                 try:
-                    target = load(self.store.run(run_id)["profile_path"])
+                    target, plan = self._binding(run_id, operation)
                     observed = self.adapters[plan.operation].observe(target, plan, self.environ)
-                except EngineError:
+                except (EngineError, OSError):
                     observed = "unreadable"
                 self.store.transition(
                     run_id, "claimed", "unconfirmed", receipt={"observed": observed, "at": now()}

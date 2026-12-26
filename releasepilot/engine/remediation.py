@@ -4,25 +4,31 @@ from __future__ import annotations
 
 import difflib
 import hashlib
+import json
 import os
+import re
 import stat
 import tempfile
-from collections.abc import Mapping
+import time
+from collections.abc import Callable, Mapping
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Protocol
 
 from filelock import FileLock, Timeout
 from pydantic import BaseModel, ConfigDict
 
+from ..files import atomic
 from .errors import ConfigError, PreconditionFailed, Refused
 from .journey import workspace_of
-from .spec import ReviewedFileRemediation, Target, inside
+from .permissions import digest, storage
+from .spec import ReviewedFileRemediation, Target, inside, load
 
 MAX_ARTIFACT_BYTES = 65_536
 
 
 class Plan(BaseModel):
-    """Everything an approval is bound to, plus the dry-run text the operator reads."""
+    """Everything an approval is bound to, including the address of the private review."""
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
@@ -32,7 +38,17 @@ class Plan(BaseModel):
     base_revision: str
     artifact_sha256: str
     preconditions: list[str]
-    dry_run: str
+    review_sha256: str
+    profile_name: str = ""
+    resource: str
+    original_file: str
+    contract: str
+    expires: float = 0
+    run_id: str = ""
+    approval_id: str = ""
+    scenario: str = ""
+    storage_id: str = ""
+    business_id: str = ""
 
 
 class RemediationAdapter(Protocol):
@@ -63,7 +79,28 @@ def _read(root: Path, relative: str) -> bytes:
     return path.read_bytes()
 
 
-def _replace(path: Path, data: bytes) -> None:
+def _file_id(path: Path) -> str:
+    st = path.lstat()
+    return digest([st.st_dev, st.st_ino, st.st_ctime_ns, stat.S_IMODE(st.st_mode)])
+
+
+def _resource(target: Target, root: Path, relative: str) -> str:
+    st = root.stat()
+    return digest(
+        [
+            target.profile.target.model_dump(),
+            target.profile.policy.model_dump(),
+            target.sha256,
+            str(target.root.resolve()),
+            str(root.resolve()),
+            st.st_dev,
+            st.st_ino,
+            relative,
+        ]
+    )
+
+
+def _replace(path: Path, data: bytes, authorize: Callable[[], str]) -> str:
     mode = stat.S_IMODE(path.lstat().st_mode)
     handle, name = tempfile.mkstemp(dir=path.parent, prefix=".rp-")
     try:
@@ -72,9 +109,53 @@ def _replace(path: Path, data: bytes) -> None:
             out.flush()
             os.fsync(out.fileno())
         os.chmod(name, mode)
+        dispatched = authorize()
         os.replace(name, path)  # replaces a swapped-in link rather than following it
     finally:
         Path(name).unlink(missing_ok=True)
+    return dispatched
+
+
+def review_text(directory: Path, address: str) -> str:
+    root = directory / "reviews"
+    if not re.fullmatch("[0-9a-f]{64}", address):
+        raise PreconditionFailed("binding_missing", "no private review")
+    path = root / (address + ".diff")
+    try:
+        info = path.lstat()
+        if (
+            root.is_symlink()
+            or not stat.S_ISREG(info.st_mode)
+            or info.st_nlink != 1
+            or info.st_size > 2_000_000
+        ):
+            raise ValueError
+        if os.name == "posix" and (info.st_mode | root.stat().st_mode) & 0o077:
+            raise ValueError
+        data = path.read_bytes()
+        if _sha(data) != address:
+            raise ValueError
+        return data.decode()
+    except (ValueError, OSError) as exc:
+        raise PreconditionFailed("review_unavailable", "missing, unsafe or altered private review") from exc
+
+
+def _review(directory: Path, diff: str, current: bytes, artifact: bytes) -> str:
+    root = directory / "reviews"
+    try:
+        root.mkdir(mode=0o700, exist_ok=True)
+        if root.is_symlink() or (os.name == "posix" and root.stat().st_mode & 0o077):
+            raise OSError
+        # The escaped full text also distinguishes missing final newlines and control bytes.
+        text = diff + "\n" + json.dumps({"base": current.decode(), "replacement": artifact.decode()}) + "\n"
+        address = _sha(text.encode())
+        dest = root / (address + ".diff")
+        if not dest.exists():
+            atomic(dest, text)
+        review_text(directory, address)
+        return address
+    except (OSError, UnicodeError) as exc:
+        raise PreconditionFailed("review_unavailable", "cannot create private review") from exc
 
 
 class ReviewedFile:
@@ -82,7 +163,8 @@ class ReviewedFile:
 
     operation = "apply_reviewed_file"
 
-    def __init__(self, lock_directory: Path) -> None:
+    def __init__(self, lock_directory: Path, guard: Callable[[Plan], None] | None = None) -> None:
+        self.guard = guard
         self.lock_directory = lock_directory
 
     def _workspace(self, target: Target, environ: Mapping[str, str]) -> Path:
@@ -90,6 +172,24 @@ class ReviewedFile:
         if workspace is None:
             raise Refused("workspace_not_configured", "the workspace variable names no directory")
         return workspace
+
+    def _scope(self, target: Target, workspace: Path, plan: Plan, environ: Mapping[str, str]) -> None:
+        try:
+            current = load(target.root / plan.profile_name) if plan.run_id else target
+            if (
+                current.sha256 != plan.contract
+                or _resource(current, workspace, plan.arguments["target_file"]) != plan.resource
+            ):
+                raise PreconditionFailed("target_changed", "unrecognized repair workspace or contract")
+            if (
+                plan.scenario
+                and storage(current, current.scenario(plan.scenario), environ)[1] != plan.storage_id
+            ):
+                raise PreconditionFailed("storage_changed", "unrecognized business storage")
+            if _sha(_read(current.root, plan.arguments["artifact"])) != plan.artifact_sha256:
+                raise PreconditionFailed("artifact_changed", "reviewed bytes changed")
+        except (OSError, ConfigError) as exc:
+            raise PreconditionFailed("target_changed", "cannot verify approved instance") from exc
 
     def plan(self, target: Target, declared: ReviewedFileRemediation, environ: Mapping[str, str]) -> Plan:
         workspace = self._workspace(target, environ)
@@ -118,13 +218,20 @@ class ReviewedFile:
                 "current file sha256 equals base_revision",
                 "artifact sha256 equals artifact_sha256",
             ],
-            dry_run=diff,
+            review_sha256=_review(self.lock_directory, diff, current, artifact),
+            resource=_resource(target, workspace, declared.target_file),
+            contract=target.sha256,
+            original_file=_file_id(inside(workspace, declared.target_file)),
         )
 
     def check(self, target: Target, plan: Plan, environ: Mapping[str, str]) -> None:
         workspace = self._workspace(target, environ)
+        self._scope(target, workspace, plan, environ)
+        review_text(self.lock_directory, plan.review_sha256)
         if _sha(_read(workspace, plan.arguments["target_file"])) != plan.base_revision:
             raise PreconditionFailed("base_changed", "the file changed after the proposal")
+        if _file_id(inside(workspace, plan.arguments["target_file"])) != plan.original_file:
+            raise PreconditionFailed("resource_changed", "the approved file identity changed")
         if _sha(_read(target.root, plan.arguments["artifact"])) != plan.artifact_sha256:
             raise PreconditionFailed("artifact_changed", "the artifact changed after the proposal")
 
@@ -142,20 +249,43 @@ class ReviewedFile:
             if _sha(artifact) != plan.artifact_sha256:  # the bytes written are the bytes approved
                 raise PreconditionFailed("artifact_changed", "artifact changed during execution")
             path = inside(workspace, plan.arguments["target_file"])
-            _replace(path, artifact)
-            after = _sha(path.read_bytes())
+
+            def authorize() -> str:
+                if not self.guard:
+                    raise PreconditionFailed("claim_required", "service claim required")
+                self.guard(plan)
+                self.check(target, plan, environ)
+                if self._workspace(target, environ) != workspace or not plan.run_id or not plan.approval_id:
+                    raise PreconditionFailed("resource_changed", "no bound repair")
+                clock = time.time()
+                if clock >= plan.expires:
+                    raise PreconditionFailed("approval_expired", "expired before file dispatch")
+                return datetime.fromtimestamp(clock, UTC).isoformat()
+
+            dispatched = _replace(path, artifact, authorize)
+            try:
+                self._scope(target, workspace, plan, environ)
+                after = _sha(_read(workspace, plan.arguments["target_file"]))
+            except Refused as exc:
+                raise RuntimeError("postimage cannot be attributed") from exc
         finally:
             lock.release()
         if after != plan.artifact_sha256:
             raise RuntimeError("read-back does not match the artifact")
-        return {"before_sha256": plan.base_revision, "after_sha256": after}
+        return {"before_sha256": plan.base_revision, "after_sha256": after, "dispatched_at": dispatched}
 
     def observe(self, target: Target, plan: Plan, environ: Mapping[str, str]) -> str:
         """Read-only reconciliation. It describes the file now, not who wrote it."""
         try:
             workspace = self._workspace(target, environ)
+            self._scope(target, workspace, plan, environ)
             current = _sha(_read(workspace, plan.arguments["target_file"]))
-        except Refused:
+            if (
+                current == plan.base_revision
+                and _file_id(inside(workspace, plan.arguments["target_file"])) != plan.original_file
+            ):
+                return "other"
+        except (Refused, ConfigError, OSError):
             return "unreadable"
         if current == plan.artifact_sha256:
             return "artifact"

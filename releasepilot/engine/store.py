@@ -12,6 +12,7 @@ import sqlite3
 import time
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Literal
 
@@ -132,14 +133,20 @@ class Store:
             grant = Grant.model_validate_json(row[0])
             if grant.grant_id != grant_id:
                 raise Refused("binding_changed", "the permission identity differs")
-            validate(grant)
+        validate(grant)
+        with self.transaction() as db:
             grant.check_time()
+            bound = db.execute(
+                "UPDATE permissions SET bound=? WHERE id=? AND bound IS NULL AND body=?",
+                (run_id, grant_id, grant.model_dump_json()),
+            )
+            if bound.rowcount != 1:
+                raise Refused("grant_required", "permission no longer available")
             record.update(correlation_id=grant.key, operation_id=grant.operation_id)
             db.execute(
                 "INSERT INTO runs VALUES (?,?,?,?,?,?)",
                 (run_id, grant.target, grant.scenario, str(path), time.time(), json.dumps(record)),
             )
-            db.execute("UPDATE permissions SET bound=? WHERE id=? AND bound IS NULL", (run_id, grant_id))
             db.execute(
                 "INSERT INTO business VALUES (?,?,?,?,?, 'prepared', ?, NULL, NULL, NULL)",
                 (run_id, grant.operation_id, grant_id, grant.scope, grant.key, now()),
@@ -157,8 +164,8 @@ class Store:
     def dispatch(
         self, run_id: str, grant: Grant, baseline: dict[str, Any], validate: Callable[[Grant], None]
     ) -> None:
+        validate(grant)
         with self.transaction() as db:
-            validate(grant)
             grant.check_time()
             claimed = db.execute(
                 "UPDATE permissions SET spent=? WHERE id=? AND bound=? AND spent IS NULL AND body=?",
@@ -266,10 +273,12 @@ class Store:
                 self._log(db, record["run_id"], None, "proposed")
 
     @staticmethod
-    def _log(db: sqlite3.Connection, run_id: str, before: str | None, after: str) -> None:
+    def _log(
+        db: sqlite3.Connection, run_id: str, before: str | None, after: str, at: str | None = None
+    ) -> None:
         db.execute(
             "INSERT INTO transitions(run_id, from_state, to_state, at) VALUES (?,?,?,?)",
-            (run_id, before, after, now()),
+            (run_id, before, after, at or now()),
         )
 
     def run(self, run_id: str) -> dict[str, Any]:
@@ -300,24 +309,39 @@ class Store:
     ) -> None:
         if new not in TRANSITIONS.get(expected, frozenset()):
             raise Refused("invalid_transition", f"{expected} -> {new} is not a transition")
-        sets, values = ["state=?"], [new]
-        if decided_by is not None:
-            sets += ["decided_at=?", "decided_by=?"]
-            values += [now(), decided_by]
-        if receipt is not None:
-            sets.append("receipt=?")
-            values.append(json.dumps(receipt))
-        where, args = "run_id=? AND state=?", [run_id, expected]
-        if unexpired:
-            where += " AND expires > ?"
-            args.append(time.time())  # type: ignore[arg-type]
+        # A decision is effective only after the write lock is ours.
         with self.transaction() as db:
-            changed = db.execute(
-                f"UPDATE operations SET {', '.join(sets)} WHERE {where}", (*values, *args)
-            ).rowcount
-            if changed != 1:
-                raise Refused("state_conflict", f"the operation is no longer {expected}, or expired")
-            self._log(db, run_id, expected, new)
+            clock = time.time()
+            at = datetime.fromtimestamp(clock, UTC).isoformat()
+            guarded = unexpired or new in {"approved", "claimed"}
+            expired = (
+                guarded
+                and db.execute(
+                    "SELECT 1 FROM operations WHERE run_id=? AND state=? AND expires<=?",
+                    (run_id, expected, clock),
+                ).fetchone()
+                is not None
+            )
+            final = "expired" if expired else new
+            sets = ["state=?"]
+            values: list[Any] = [final]
+            if decided_by is not None and not expired:
+                sets.extend(("decided_at=?", "decided_by=?"))
+                values.extend((at, decided_by))
+            if receipt is not None:
+                sets.append("receipt=?")
+                values.append(json.dumps({**receipt, "at": at}))
+            where = "run_id=? AND state=?"
+            values.extend((run_id, expected))
+            if guarded:
+                where += " AND expires<=?" if expired else " AND expires>?"
+                values.append(clock)
+            changed = db.execute(f"UPDATE operations SET {', '.join(sets)} WHERE {where}", values)
+            if changed.rowcount != 1:
+                raise Refused("state_conflict", "the operation is no longer eligible")
+            self._log(db, run_id, expected, final, at)
+        if expired:
+            raise Refused("approval_expired", "permission expired before the transition")
 
     def history(self, run_id: str) -> list[dict[str, Any]]:
         with self.transaction() as db:
