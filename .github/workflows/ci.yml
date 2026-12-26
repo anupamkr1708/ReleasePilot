@@ -16,6 +16,8 @@ env:
     tests/fake_browser.py tests/engine_support.py tests/test_engine_contracts.py
     tests/test_engine_policy.py tests/test_engine_service.py
     tests/test_engine_authorization.py tests/test_engine_browser.py
+    scripts/evaluate_p0.py scripts/evaluate_p1.py scripts/p1_oracle.py scripts/handoff.py
+    tests/test_p0.py tests/test_p1*.py
 
 jobs:
   quality:
@@ -57,7 +59,7 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: "22"
+          node-version: "24.13.1"
 
       - name: Install Python dependencies from the lockfile
         run: |
@@ -79,28 +81,46 @@ jobs:
   browser:
     # Real Chromium, real Playwright MCP, synthetic targets on loopback. No model, no keys.
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
+    env:
+      RP_REQUIRE_BROWSER: "1"
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v5
       - uses: actions/setup-node@v4
         with:
-          node-version: "22"
+          node-version: "24.13.1"
       - name: Install dependencies and Chromium
         run: |
           uv python install 3.11
           uv sync --locked
           npm ci --ignore-scripts --no-audit --no-fund
-          npx playwright install --with-deps chromium
-      - name: Allow the Chromium sandbox on the hosted runner
-        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          node_modules/.bin/playwright install chromium
       - name: Tests and coverage with a browser required
         env:
           RP_REQUIRE_BROWSER: "1"
         run: uv run pytest -q --cov=releasepilot --cov-branch --cov-report=term --cov-fail-under=85
-      - name: Fault matrix regression
+      - name: Verify frozen evaluation and schema
         run: |
-          uv run python scripts/evaluate_targets.py run --out "$RUNNER_TEMP/rows.jsonl"
-          uv run python scripts/evaluate_targets.py summarize "$RUNNER_TEMP/rows.jsonl" \
-            --json "$RUNNER_TEMP/matrix.json" --markdown "$RUNNER_TEMP/matrix.md"
-          uv run python -c 'import json,sys; m=json.load(open(sys.argv[1]))["metrics"]["exact_verdict_match"]; sys.exit(m["numerator"] != m["denominator"])' "$RUNNER_TEMP/matrix.json"
+          .venv/bin/python -c 'from releasepilot.freeze import check; assert check()["status"]=="frozen"'
+          .venv/bin/python -c 'import json; from releasepilot.engine.spec import json_schemas; assert json.load(open("docs/target-schemas.json"))==json_schemas()'
+      - name: Private lifecycle matrices and clean source handoff
+        run: |
+          umask 077
+          root=$(mktemp -d "$RUNNER_TEMP/p1.XXXXXXXX")
+          tier() {
+            local d="$root/$1"
+            shift
+            mkdir -p "$d/state" "$d/tmp"
+            RP_STATE="$d/state" TMPDIR="$d/tmp" .venv/bin/python "$@"
+          }
+          tier p0 -m scripts.evaluate_p0 --out "$root/p0-matrix"
+          tier broad scripts/evaluate_targets.py run --out "$root/rows.jsonl"
+          tier summary scripts/evaluate_targets.py summarize "$root/rows.jsonl" \
+            --json "$root/matrix.json" --markdown "$root/matrix.md"
+          tier broad-check -m scripts.evaluate_p1 broad chromium "$root"
+          for mode in offline chromium; do
+            tier "$mode-run" -m scripts.evaluate_p1 run "$mode" "$root/$mode"
+            tier "$mode-check" -m scripts.evaluate_p1 check "$mode" "$root/$mode"
+          done
+          tier handoff -m scripts.handoff

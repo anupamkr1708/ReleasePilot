@@ -9,6 +9,7 @@ state, `.git`, caches, databases, logs, `.env` files (only `.env.example` ships)
 looks like a credential. Entries are sorted, timestamps are fixed and executable bits are preserved so the same tree
 always yields the same ZIP. Nested archives, links and special files are refused.
 """
+
 import argparse
 import hashlib
 import os
@@ -23,11 +24,46 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 TOP = "releasepilot"
 FIXED_TIME = (2026, 12, 14, 0, 0, 0)
-SKIP_DIRS = {".venv", "node_modules", ".rp", ".git", "__pycache__", ".pytest_cache", ".mypy_cache", ".ruff_cache", ".playwright-mcp",
-             "rp-backups", "htmlcov", "dist", "build", ".idea", ".vscode"}
+SKIP_DIRS = {
+    "private",
+    ".private",
+    "private-fixtures",
+    "engine-runs",
+    "reviews",
+    ".cache",
+    ".venv",
+    "node_modules",
+    ".rp",
+    ".git",
+    "__pycache__",
+    ".pytest_cache",
+    ".mypy_cache",
+    ".ruff_cache",
+    ".playwright-mcp",
+    "rp-backups",
+    "htmlcov",
+    "dist",
+    "build",
+    ".idea",
+    ".vscode",
+}
 SKIP_SUFFIXES = (".pyc", ".pyo", ".log", ".db", ".sqlite", ".sqlite3", ".swp", ".zip", ".tar", ".gz")
-SKIP_NAMES = {".env", ".DS_Store", "Thumbs.db", "desktop.ini", "operator-heldout.json"}
-SECRET = re.compile(rb"(AIza[0-9A-Za-z_\-]{30,}|gsk_[A-Za-z0-9]{30,}|ghp_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,}|-----BEGIN [A-Z ]*PRIVATE KEY-----)")
+SKIP_NAMES = {
+    "private.jsonl",
+    "rows.jsonl",
+    ".npmrc",
+    ".pypirc",
+    ".netrc",
+    "credentials.json",
+    ".env",
+    ".DS_Store",
+    "Thumbs.db",
+    "desktop.ini",
+    "operator-heldout.json",
+}
+SECRET = re.compile(
+    rb"(AIza[0-9A-Za-z_\-]{30,}|gsk_[A-Za-z0-9]{30,}|ghp_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,}|-----BEGIN [A-Z ]*PRIVATE KEY-----)"
+)
 
 
 def skipped(rel: Path) -> bool:
@@ -35,7 +71,16 @@ def skipped(rel: Path) -> bool:
     if any(p in SKIP_DIRS or p.endswith(".egg-info") for p in parts[:-1]):
         return True
     name = parts[-1]
-    if name in SKIP_NAMES or name == ".coverage" or name.startswith(".coverage.") or (name.startswith(".env.") and name != ".env.example") or name.endswith(SKIP_SUFFIXES) or ".sqlite-" in name:
+    if name == ".git" or name.endswith((".pem", ".key", ".pfx", ".diff", ".patch")):
+        return True
+    if (
+        name in SKIP_NAMES
+        or name == ".coverage"
+        or name.startswith(".coverage.")
+        or (name.startswith(".env.") and name != ".env.example")
+        or name.endswith(SKIP_SUFFIXES)
+        or ".sqlite-" in name
+    ):
         return True
     return parts[:2] == ("docs", "measured") and name != "README.md"
 
@@ -116,10 +161,15 @@ def check(root: Path = ROOT):
                 problems.append("CONTENTS.txt differs from the archive listing")
             for r in files(root):
                 a, b = root / r, ex / r
-                if not b.is_file() or hashlib.sha256(a.read_bytes()).digest() != hashlib.sha256(b.read_bytes()).digest():
+                if (
+                    not b.is_file()
+                    or hashlib.sha256(a.read_bytes()).digest() != hashlib.sha256(b.read_bytes()).digest()
+                ):
                     problems.append(f"digest differs or missing: {r}")
             modes = {i.filename: (i.external_attr >> 16) & 0o111 for i in zipfile.ZipFile(dest).infolist()}
-            for r in files(root):  # extractall does not restore modes, so compare the archive's recorded modes
+            for r in files(
+                root
+            ):  # extractall does not restore modes, so compare the archive's recorded modes
                 if bool(modes.get(f"{TOP}/{r.as_posix()}")) != bool((root / r).stat().st_mode & 0o111):
                     problems.append(f"executable bit differs: {r}")
             for forbidden in (".env", ".rp", ".git", "node_modules", ".venv"):
@@ -146,7 +196,11 @@ def main(argv=None):
         problems = check()
         for x in problems:
             print("FAIL:", x, file=sys.stderr)
-        print("ok archive complete, clean to extract, digests and modes match" if not problems else f"{len(problems)} problem(s)")
+        print(
+            "ok archive complete, clean to extract, digests and modes match"
+            if not problems
+            else f"{len(problems)} problem(s)"
+        )
         return 1 if problems else 0
     dest, _ = build(Path(a.out))
     print(dest)

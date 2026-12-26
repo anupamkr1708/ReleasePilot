@@ -5,7 +5,7 @@ The repository has two execution paths.
 | Path | Entry | Used for |
 |---|---|---|
 | Quote-desk workflow | `releasepilot run` | The bundled demo, its LangGraph approval interrupt, model planners and frozen evaluation |
-| Configuration-driven engine | `releasepilot target` | Any web application described by a target profile and scenario contracts |
+| Configuration-driven engine | `releasepilot target` | Managed disposable fixtures and declared SQLite observations |
 
 The engine imports only `files.py` and `outcomes.py` from the older code (enforced by a test).
 
@@ -19,10 +19,10 @@ flowchart TD
   D --> E[Evidence: REST, SQLite, page, network]
   E --> F[Typed assertions: passed, failed, indeterminate]
   F --> G[Verdict and incident]
-  G --> H[Proposal from a declared capability, with diff and digest]
+  G --> H[Proposal bound to private review digest]
   H --> I[Human approval of that digest]
   I --> J[Revalidate, claim once, execute]
-  J --> K[Rerun the scenario with a new correlation id]
+  J --> K[Observe the original operation without redispatch]
   K --> L[Report: JSON and Markdown]
 ```
 
@@ -64,7 +64,9 @@ leaves a state that only `reconcile` closes, as `unconfirmed`, without dispatchi
 
 The approval digest covers the approval id, run, target, environment, operation, arguments,
 base-file hash, artifact hash, policy version, a hash of the profile and contracts, and expiry.
-It does not cover the application's deployed revision, which the engine cannot observe.
+The grant and plan bind a disposable instance, physical storage and managed file identity.
+An external deployment revision is outside this protocol. The postimage may have a new inode.
+See the [v3 operator guide](TARGET_ONBOARDING.md) for observation and retention rules.
 
 **Why not LangGraph here:** the engine has no model step and no long-lived conversation state.
 One store removes the checkpoint/ledger consistency problem. The quote-desk path still uses

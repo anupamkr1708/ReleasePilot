@@ -38,7 +38,6 @@ releasepilot/docs/wsl-evidence/02-pricing-recovery.json
 releasepilot/docs/wsl-evidence/03-rejected-recovery.json
 releasepilot/docs/wsl-evidence/04-approved-recovery.json
 releasepilot/docs/wsl-evidence/agent-miss-A1-f31f5068-9481-47c0-8bf4-4040a1f138eb.json
-releasepilot/docs/wsl-evidence/display.diff
 releasepilot/docs/wsl-evidence/eval-offline-both.json
 releasepilot/docs/wsl-evidence/eval-seeded-baseline.json
 releasepilot/docs/wsl-evidence/hosted-after-receipt-fix.json
@@ -100,12 +99,16 @@ releasepilot/scripts/backup_verify.py
 releasepilot/scripts/compose_acceptance.sh
 releasepilot/scripts/engine
 releasepilot/scripts/evaluate_p0.py
+releasepilot/scripts/evaluate_p1.py
 releasepilot/scripts/evaluate_targets.py
+releasepilot/scripts/handoff.py
 releasepilot/scripts/inspect_run.py
 releasepilot/scripts/measure.py
 releasepilot/scripts/migration_check.py
 releasepilot/scripts/native_pricing.py
 releasepilot/scripts/native_probe.py
+releasepilot/scripts/p1-contracts.json
+releasepilot/scripts/p1_oracle.py
 releasepilot/scripts/package_release.py
 releasepilot/scripts/provider_smoke.py
 releasepilot/scripts/qa
@@ -164,6 +167,11 @@ releasepilot/tests/test_idempotency.py
 releasepilot/tests/test_journeys.py
 releasepilot/tests/test_outcomes.py
 releasepilot/tests/test_p0.py
+releasepilot/tests/test_p1_evidence.py
+releasepilot/tests/test_p1_gate.py
+releasepilot/tests/test_p1_handoff.py
+releasepilot/tests/test_p1_private.py
+releasepilot/tests/test_p1_repairs.py
 releasepilot/tests/test_publication.py
 releasepilot/tests/test_recovery.py
 releasepilot/tests/test_release_12.py

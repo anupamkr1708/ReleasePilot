@@ -72,23 +72,19 @@ scenario contracts. It needs no model or API key. An application must expose uni
 controls and a way to look up each run's record; anything else returns `inconclusive`.
 See [onboarding](docs/TARGET_ONBOARDING.md) and [architecture](docs/ARCHITECTURE.md).
 
-Try the inventory example, which starts with a seeded defect. In one terminal:
+Use the [operator guide](docs/TARGET_ONBOARDING.md) for version 3 profiles and one-shot
+fixture grants. The following deterministic matrix uses local HTTP, SQLite and a browser double.
 
-```bash
-mkdir -p .rp/demo/inventory
-cp targets/inventory/reviewed/rules.seeded.json .rp/demo/inventory/rules.json
-APP_WORKSPACE="$PWD/.rp/demo/inventory" uv run uvicorn --factory --app-dir targets/inventory app:factory --port 8771
-```
+~~~bash
+umask 077
+evidence=$(mktemp -d)
+.venv/bin/python -m scripts.evaluate_p1 run offline "$evidence/rows"
+.venv/bin/python -m scripts.evaluate_p1 check offline "$evidence/rows"
+~~~
 
-In another:
-
-```bash
-export RP_INVENTORY_WORKSPACE="$PWD/.rp/demo/inventory"
-uv run releasepilot target verify targets/inventory/profile.json reserve-widgets
-# Review the diff, then use the run id and digest that were printed.
-uv run releasepilot target approve <run-id> --digest <digest>
-uv run releasepilot target execute <run-id>
-```
+Keep the entire evidence directory private. Only the minimized evaluation summaries are intended
+for review. Read the private diff with `releasepilot target review RUN` before approving.
+Reverification observes the original operation. A future trial runs on separate storage.
 
 A process that can write the Docker socket is refused, as for the quote desk.
 The [fault matrix](docs/evaluation/engine-fault-matrix.md) covers synthetic, author-written
