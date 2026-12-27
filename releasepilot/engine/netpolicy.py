@@ -10,11 +10,14 @@ an allowed address is stopped only by the origin checks, not at the socket.
 from __future__ import annotations
 
 import ipaddress
-import socket
+import json
+import subprocess
+import sys
 from collections.abc import Callable
 from dataclasses import dataclass
 from urllib.parse import urlsplit
 
+from .budget import remaining
 from .errors import PolicyError
 from .spec import Connection
 
@@ -25,11 +28,27 @@ DEFAULT_PORT = {"http": 80, "https": 443}
 
 
 def system_resolver(host: str, port: int) -> list[str]:
+    # Literal hosts need no resolver. Put potentially blocking libc DNS in a
+    # disposable child so timeout kills and reaps the lookup, even on shutdown.
     try:
-        found = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
-    except OSError as exc:
+        return [str(ipaddress.ip_address(host))]
+    except ValueError:
+        pass
+    code = (
+        "import json,socket,sys; print(json.dumps(sorted({v[4][0] for v in "
+        "socket.getaddrinfo(sys.argv[1],int(sys.argv[2]),type=socket.SOCK_STREAM)})))"
+    )
+    try:
+        found = json.loads(
+            subprocess.check_output(
+                [sys.executable, "-I", "-c", code, host, str(port)],
+                timeout=remaining(2),
+                stderr=subprocess.DEVNULL,
+            )
+        )
+    except (OSError, ValueError, subprocess.SubprocessError) as exc:
         raise PolicyError("unresolvable_host", f"{host!r} could not be resolved") from exc
-    return sorted({str(item[4][0]) for item in found})
+    return [str(ip) for ip in found]
 
 
 @dataclass(frozen=True)

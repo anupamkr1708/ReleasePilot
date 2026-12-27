@@ -12,6 +12,7 @@ import math
 import shutil
 import sqlite3
 import time
+from time import monotonic
 import uuid
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
@@ -22,6 +23,7 @@ from typing import Any, Literal
 
 from filelock import FileLock, Timeout
 
+from .budget import constrain, remaining
 from .errors import Refused
 from .evidence import now
 from .permissions import Grant
@@ -87,7 +89,18 @@ def ownership(directory: Path, run_id: str, timeout: float = 1) -> FileLock:
             raise ValueError
     except ValueError as exc:
         raise Refused("malformed_run_id", "expected a canonical run UUID") from exc
-    return FileLock(str(directory / f"run-{run_id}.lock"), timeout=timeout, thread_local=False)
+    return FileLock(str(directory / f"run-{run_id}.lock"), timeout=remaining(timeout), thread_local=False)
+
+
+def _rows(cursor: sqlite3.Cursor) -> list[sqlite3.Row]:
+    rows: list[sqlite3.Row] = []
+    size = 0
+    for row in cursor:
+        size += sum(len(x) for x in row if isinstance(x, (str, bytes)))
+        if len(rows) >= 1024 or size > 4_194_304:
+            raise Refused("history_limit", "history exceeds the report budget")
+        rows.append(row)
+    return rows
 
 
 def _migrate(db: sqlite3.Connection) -> None:
@@ -174,9 +187,10 @@ class Store:
 
     @contextmanager
     def transaction(self, *, reading: bool = False) -> Iterator[sqlite3.Connection]:
-        db = sqlite3.connect(self.path, timeout=5, isolation_level=None)
+        db = sqlite3.connect(self.path, timeout=remaining(0.10), isolation_level=None)
         db.row_factory = sqlite3.Row
         try:
+            constrain(db, 4 * 1024 * 1024, 30)
             db.execute("PRAGMA synchronous = FULL")
             if db.execute("PRAGMA journal_mode").fetchone()[0] not in {
                 "wal",
@@ -186,11 +200,21 @@ class Store:
             }:
                 raise Refused("unsafe_journal", "a durable SQLite journal is required")
             db.execute("PRAGMA foreign_keys = ON")
-            db.execute("BEGIN" if reading else "BEGIN IMMEDIATE")
+            until = monotonic() + remaining(5)
+            while True:
+                remaining(5)
+                try:
+                    db.execute("BEGIN" if reading else "BEGIN IMMEDIATE")
+                    break
+                except sqlite3.OperationalError as exc:
+                    remaining(5)
+                    if exc.sqlite_errorcode != sqlite3.SQLITE_BUSY or monotonic() >= until:
+                        raise
             try:
                 yield db
             except BaseException:
-                db.execute("ROLLBACK")
+                if db.in_transaction:
+                    db.execute("ROLLBACK")
                 raise
             db.execute("COMMIT")
         finally:
@@ -290,13 +314,25 @@ class Store:
             db.execute("UPDATE runs SET record=? WHERE run_id=?", (json.dumps(record), run_id))
             self._event(db, run_id, final, record["reason_code"])
 
+    def abandon_prepared(self, run_id: str) -> None:
+        """No claim means dispatch is impossible. Leave any intent untouched."""
+        with self.transaction() as db:
+            result = db.execute(
+                "UPDATE business SET state='confirmed_not_executed' WHERE run_id=? AND state='prepared'",
+                (run_id,),
+            )
+            if result.rowcount:
+                self._event(db, run_id, "confirmed_not_executed", "interrupted_before_intent")
+
     def pending(self) -> list[str]:
         with self.transaction() as db:
             return [
                 r[0]
-                for r in db.execute(
-                    "SELECT run_id FROM business WHERE state IN "
-                    "('prepared','dispatch_intent','unknown') ORDER BY created"
+                for r in _rows(
+                    db.execute(
+                        "SELECT run_id FROM business WHERE state IN "
+                        "('prepared','dispatch_intent','unknown') ORDER BY created LIMIT 1025"
+                    )
                 )
             ]
 
@@ -311,7 +347,9 @@ class Store:
                 return None
             events = [
                 dict(r)
-                for r in db.execute("SELECT * FROM business_events WHERE run_id=? ORDER BY seq", (run_id,))
+                for r in _rows(
+                    db.execute("SELECT * FROM business_events WHERE run_id=? ORDER BY seq", (run_id,))
+                )
             ]
         data = dict(row)
         data["grant"] = Grant.model_validate_json(data.pop("body"))
@@ -432,10 +470,12 @@ class Store:
 
     def history(self, run_id: str) -> list[dict[str, Any]]:
         with self.transaction() as db:
-            rows = db.execute(
-                "SELECT from_state, to_state, at FROM transitions WHERE run_id=? ORDER BY seq",
-                (run_id,),
-            ).fetchall()
+            rows = _rows(
+                db.execute(
+                    "SELECT from_state, to_state, at FROM transitions WHERE run_id=? ORDER BY seq",
+                    (run_id,),
+                )
+            )
         return [dict(r) for r in rows]
 
     def add_verification(self, run_id: str, body: dict[str, Any]) -> None:
@@ -444,17 +484,12 @@ class Store:
 
     def verifications(self, run_id: str) -> list[dict[str, Any]]:
         with self.transaction() as db:
-            rows = db.execute(
-                "SELECT body FROM verifications WHERE run_id=? ORDER BY seq", (run_id,)
-            ).fetchall()
+            rows = _rows(db.execute("SELECT body FROM verifications WHERE run_id=? ORDER BY seq", (run_id,)))
         return [json.loads(r["body"]) for r in rows]
 
     def snapshot(self, run_id: str) -> Snapshot:
         def timeline(query: str) -> tuple[sqlite3.Row, ...]:
-            rows = tuple(db.execute(query + " ORDER BY seq LIMIT 1025", (run_id,)))
-            if len(rows) > 1024:
-                raise Refused("history_limit", "history exceeds the report budget")
-            return rows
+            return tuple(_rows(db.execute(query + " ORDER BY seq LIMIT 1025", (run_id,))))
 
         with self.transaction(reading=True) as db:
             row = db.execute("SELECT record FROM runs WHERE run_id=?", (run_id,)).fetchone()

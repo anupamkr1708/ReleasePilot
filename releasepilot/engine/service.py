@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import json
 import os
+import sqlite3
 import time
 import uuid
 from collections.abc import Mapping
@@ -17,6 +19,7 @@ from pydantic import ValidationError
 from .. import outcomes
 from . import report as reports
 from .browser import Browser, PlaywrightBrowser
+from .budget import active_command, blocking, bounded, cleanup_seconds, command, phase, timings
 from .errors import ConfigError, EngineError, PreconditionFailed, Refused
 from .evidence import now
 from .journey import Journey
@@ -45,12 +48,15 @@ class Service:
         state: Path,
         *,
         browser: Browser | None = None,
+        command_seconds: float = 120,
         resolver: Resolver = system_resolver,
         environ: Mapping[str, str] = os.environ,
     ) -> None:
-        self.store = Store(state)
+        self.command_seconds = command_seconds
+        with command(command_seconds):
+            self.store = Store(state)
+            self.unfinished = self.store.pending()
         self.browser = browser
-        self.unfinished = self.store.pending()
         self.resolver = resolver
         self.environ = environ
         reviewed = ReviewedFile(state, self._guard)
@@ -112,11 +118,13 @@ class Service:
         }
         return {"body": body, "digest": canonical_digest(body)}, None
 
+    @active_command
     async def verify(
         self, profile_path: Path | str, scenario_id: str, *, grant_id: str = ""
     ) -> dict[str, Any]:
-        path = Path(profile_path).resolve()
-        target = load(path)
+        with phase("profile"):
+            path = await blocking(Path(profile_path).resolve)
+            target = await blocking(load, path)
         scenario = target.scenario(scenario_id)
         run_id = str(uuid.uuid4())
         record: dict[str, Any] = {
@@ -145,36 +153,62 @@ class Service:
                 raise Refused("contract_changed", "contract changed during preparation")
             grant.validate_binding(current, current.scenario(scenario_id), self.environ)
 
-        with self._lock(run_id):
-            grant = self.store.prepare(grant_id, record, path, validate)
+        # A fresh UUID has no prior owner. Do not wait on the event loop.
+        with ownership(self.store.directory, run_id, 0):
+            try:
+                with phase("prepare"):
+                    grant = await blocking(self.store.prepare, grant_id, record, path, validate)
 
-            def claim(baseline: dict[str, Any]) -> None:
-                self.store.dispatch(run_id, grant, baseline, validate)
+                def claim(baseline: dict[str, Any]) -> None:
+                    self.store.dispatch(run_id, grant, baseline, validate)
 
-            browser = self.browser
-            if scenario.mutation and browser is None:
-                browser = PlaywrightBrowser()
-            journey = Journey(
-                target,
-                scenario,
-                run_id,
-                browser=browser,
-                grant=grant,
-                claim=claim,
-                revalidate=validate,
-                resolver=self.resolver,
-                environ=self.environ,
-            )
-            result = await journey.run()
-            record.update(result, finished=now())
-            proof = assess(str(path), grant, record, self.environ) if result["writes_dispatched"] else None
-            if proof and record["verdict"] == "pass" and proof["verdict"] != "pass":
-                record.update(verdict=proof["verdict"], reason_code=proof["reason_code"])
-            record["initial_proof"] = proof
-            self.store.finish(record, bool(proof and proof["committed"]))
-            operation, unavailable = self._propose(target, run_id, record)
-            self.store.propose(run_id, operation, unavailable)
-            return self._publish(run_id)
+                browser = self.browser
+                if scenario.mutation and browser is None:
+                    browser = PlaywrightBrowser()
+                journey = Journey(
+                    target,
+                    scenario,
+                    run_id,
+                    browser=browser,
+                    grant=grant,
+                    claim=claim,
+                    revalidate=validate,
+                    resolver=self.resolver,
+                    environ=self.environ,
+                )
+                with phase("journey"):
+                    result = await journey.run()
+                record.update(result, finished=now())
+                with phase("original"):
+                    proof = (
+                        await blocking(assess, str(path), grant, record, self.environ)
+                        if result["writes_dispatched"]
+                        else None
+                    )
+                if proof and record["verdict"] == "pass" and proof["verdict"] != "pass":
+                    record.update(verdict=proof["verdict"], reason_code=proof["reason_code"])
+                record["initial_proof"] = proof
+                record["phase_seconds"] = timings()
+
+                def persist() -> dict[str, Any]:
+                    self.store.finish(record, bool(proof and proof["committed"]))
+                    operation, unavailable = self._propose(target, run_id, record)
+                    self.store.propose(run_id, operation, unavailable)
+                    return self._publish(run_id)
+
+                return await blocking(persist)
+            except (asyncio.CancelledError, Refused, sqlite3.Error):
+                # The conditional update never settles a dispatched intent.
+                try:
+                    with command(cleanup_seconds(), cleanup=True):
+                        await blocking(self.store.abandon_prepared, run_id)
+                except (sqlite3.Error, Refused) as exc:
+                    # The original exception (particularly cancellation) takes precedence.
+                    # The still-prepared row remains discoverable via pending.
+                    import logging
+
+                    logging.getLogger(__name__).warning("journal cleanup pending (%s)", type(exc).__name__)
+                raise
 
     # -- decisions ---------------------------------------------------------
 
@@ -188,12 +222,14 @@ class Service:
             raise Refused("no_proposal", "this run has no proposed operation")
         return operation
 
+    @bounded
     def review(self, run_id: str) -> str:
         with self._lock(run_id):
             operation = self._operation(run_id)
             _, plan = self._binding(run_id, operation)
             return review_text(self.store.directory, plan.review_sha256)
 
+    @bounded
     def approve(self, run_id: str, digest: str, operator: str) -> dict[str, Any]:
         """The operator repeats the digest of what they reviewed."""
         with self._lock(run_id):
@@ -211,6 +247,7 @@ class Service:
             self.store.transition(run_id, "proposed", "approved", unexpired=True, decided_by=operator[:64])
             return self._publish(run_id)
 
+    @bounded
     def reject(self, run_id: str, operator: str) -> dict[str, Any]:
         with self._lock(run_id):
             state = self._operation(run_id)["state"]
@@ -286,15 +323,19 @@ class Service:
         except PreconditionFailed as exc:
             self._invalidate(run_id, operation["state"], exc.code, exc.message)
 
+    @active_command
     async def execute(self, run_id: str) -> dict[str, Any]:
+        return await blocking(self._owned_execute, run_id)
+
+    def _owned_execute(self, run_id: str) -> dict[str, Any]:
         try:
             with self._lock(run_id):
-                await self._execute(run_id)
+                self._execute(run_id)
                 return self._publish(run_id)
         except Timeout as exc:
             raise Refused("run_busy", "another process holds this run") from exc
 
-    async def _execute(self, run_id: str) -> None:
+    def _execute(self, run_id: str) -> None:
         operation = self._operation(run_id)
         state = operation["state"]
         if state == "claimed":
@@ -313,10 +354,12 @@ class Service:
         except Exception as exc:
             receipt = {"error": type(exc).__name__, "observed": adapter.observe(target, plan, self.environ)}
             final = "unconfirmed"
-        self.store.transition(run_id, "claimed", final, receipt={**receipt, "at": now()})
+        with command(cleanup_seconds(), cleanup=True):
+            self.store.transition(run_id, "claimed", final, receipt={**receipt, "at": now()})
         if final != "not_executed":
             self._verify_recovery(run_id)
 
+    @bounded
     def reconcile(self, run_id: str) -> dict[str, Any]:
         """Close a claim left by a dead process. Observes only; never dispatches again."""
         try:
@@ -336,7 +379,11 @@ class Service:
         except Timeout as exc:
             raise Refused("run_busy", "an execution is still running") from exc
 
+    @active_command
     async def reverify(self, run_id: str) -> dict[str, Any]:
+        return await blocking(self._owned_reverify, run_id)
+
+    def _owned_reverify(self, run_id: str) -> dict[str, Any]:
         try:
             with self._lock(run_id):
                 operation = self._operation(run_id)
@@ -347,6 +394,7 @@ class Service:
         except Timeout as exc:
             raise Refused("run_busy", "another process holds this run") from exc
 
+    @bounded
     def reconcile_business(self, run_id: str) -> dict[str, Any]:
         """Read only. A lost process releases the same lock that protects active dispatch."""
         try:
@@ -378,6 +426,7 @@ class Service:
 
     # -- reporting ---------------------------------------------------------
 
+    @bounded
     def report(self, run_id: str) -> dict[str, Any]:
         try:
             with self._lock(run_id):
@@ -391,5 +440,6 @@ class Service:
         reports.export(self.store.directory / "engine-runs" / run_id, document)
         return document
 
+    @bounded
     def purge(self, older_than_days: float) -> list[str]:
         return self.store.purge(older_than_days)

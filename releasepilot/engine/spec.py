@@ -16,6 +16,7 @@ from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
+from .budget import remaining
 from .errors import ConfigError
 
 SCHEMA_VERSION = "3"
@@ -369,7 +370,9 @@ def _unique(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
 def _read(path: Path, kind: str) -> tuple[dict[str, Any], bytes]:
     if not path.is_file():
         raise ConfigError("file_missing", f"{kind} file {path} does not exist")
-    data = path.read_bytes()
+    remaining(1)
+    with path.open("rb") as stream:
+        data = stream.read(MAX_FILE_BYTES + 1)
     if len(data) > MAX_FILE_BYTES:
         raise ConfigError("file_too_large", f"{path} exceeds {MAX_FILE_BYTES} bytes")
     try:

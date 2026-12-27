@@ -19,6 +19,7 @@ from filelock import FileLock, Timeout
 from pydantic import BaseModel, ConfigDict
 
 from ..files import atomic
+from .budget import remaining
 from .errors import ConfigError, PreconditionFailed, Refused
 from .journey import workspace_of
 from .permissions import digest, storage
@@ -240,7 +241,7 @@ class ReviewedFile:
         name = _sha(str(workspace).encode())[:24]
         lock = FileLock(str(self.lock_directory / f"workspace-{name}.lock"))
         try:
-            lock.acquire(timeout=5)
+            lock.acquire(timeout=remaining(5))
         except Timeout as exc:
             raise PreconditionFailed("workspace_busy", "another operation holds the workspace") from exc
         try:
@@ -257,6 +258,7 @@ class ReviewedFile:
                 self.check(target, plan, environ)
                 if self._workspace(target, environ) != workspace or not plan.run_id or not plan.approval_id:
                     raise PreconditionFailed("resource_changed", "no bound repair")
+                remaining(1)
                 clock = time.time()
                 if clock >= plan.expires:
                     raise PreconditionFailed("approval_expired", "expired before file dispatch")

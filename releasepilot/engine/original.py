@@ -10,6 +10,7 @@ from contextlib import closing
 from pathlib import Path
 from typing import Any
 
+from .budget import constrain, remaining
 from .errors import EngineError, Refused
 from .evidence import minimal, now
 from .permissions import Grant, arguments, storage
@@ -18,10 +19,10 @@ from .spec import Proof, Scenario, Target, inside, load
 
 def _lookup(path: Path, proof: Proof, key: str, payload: dict[str, str | int], limit: int) -> dict[str, Any]:
     # Table and column identifiers are constrained by SqlName. Only values are bound.
-    with closing(sqlite3.connect(path.as_uri() + "?mode=ro", uri=True, timeout=2)) as db:
+    with closing(sqlite3.connect(path.as_uri() + "?mode=ro", uri=True, timeout=remaining(0.2))) as db:
         db.row_factory = sqlite3.Row
         db.execute("PRAGMA query_only=ON")
-        db.setlimit(sqlite3.SQLITE_LIMIT_LENGTH, limit)
+        constrain(db, limit, 2)
         db.execute("BEGIN")
         rows = db.execute(f'SELECT * FROM "{proof.table}" WHERE "{proof.key}"=? LIMIT 2', (key,)).fetchall()
         if len(rows) != 1:

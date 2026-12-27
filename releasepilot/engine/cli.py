@@ -11,6 +11,7 @@ from typing import Any
 
 from ..files import home
 from . import report as reports
+from .budget import active_command
 from .errors import EngineError
 from .netpolicy import pin
 from .service import Service
@@ -50,6 +51,7 @@ def exit_code(document: dict[str, Any]) -> int:
     return EXIT_INCONCLUSIVE if document["verdict"] == "inconclusive" else EXIT_INCIDENT
 
 
+@active_command
 async def _dispatch(a: argparse.Namespace) -> int:
     if a.target_cmd == "schema":
         print(json.dumps(json_schemas(), indent=2))

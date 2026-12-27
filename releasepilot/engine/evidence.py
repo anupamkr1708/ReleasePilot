@@ -21,6 +21,7 @@ from urllib.parse import quote
 import httpx
 
 from .assertions import Evidence, present, same, value_at
+from .budget import blocking, constrain, remaining
 from .errors import ConfigError, EngineError
 from .netpolicy import Pinned
 from .spec import RestSource, SqliteSource, inside
@@ -102,6 +103,7 @@ async def fetch(
     instance: str | None = None,
 ) -> tuple[int, bytes]:
     """GET against the checked address. Redirects are never followed; size is bounded."""
+    timeout = remaining(timeout)
     headers = {**headers, "Host": pin.host_header, "Accept-Encoding": "identity"}
     async with httpx.AsyncClient(timeout=timeout, trust_env=False, follow_redirects=False) as client:
         request = client.build_request(
@@ -156,13 +158,13 @@ def attributed(document: Any, source: RestSource | SqliteSource, context: Contex
 class RestReadOnly:
     async def collect(self, ref: str, source: RestSource, context: Context) -> Evidence:
         policy = source.visibility
-        deadline = time.monotonic() + policy.seconds
+        deadline = time.monotonic() + remaining(policy.seconds)
         for index in range(policy.reads):
-            remaining = deadline - time.monotonic()
-            if remaining <= 0:
+            left = deadline - time.monotonic()
+            if left <= 0:
                 break
             try:
-                async with asyncio.timeout(remaining):
+                async with asyncio.timeout(left):
                     item = await self._read(ref, source, context)
             except TimeoutError:
                 break
@@ -235,6 +237,9 @@ class SqliteReadOnly:
     """For local and test fixtures. Opens read-only and looks up one row by one key."""
 
     async def collect(self, ref: str, source: SqliteSource, context: Context) -> Evidence:
+        return await blocking(self._lookup, ref, source, context)
+
+    def _lookup(self, ref: str, source: SqliteSource, context: Context) -> Evidence:
         provenance: dict[str, Any] = {}
 
         def out(status: str, **extra: Any) -> Evidence:
@@ -251,9 +256,13 @@ class SqliteReadOnly:
         key = render(source.key, context.values)
         try:
             with closing(
-                sqlite3.connect(f"{path.resolve().as_uri()}?mode=ro", uri=True, timeout=context.timeout)
+                sqlite3.connect(
+                    f"{path.resolve().as_uri()}?mode=ro",
+                    uri=True,
+                    timeout=remaining(min(0.2, context.timeout)),
+                )
             ) as db:
-                db.setlimit(sqlite3.SQLITE_LIMIT_LENGTH, context.max_bytes)
+                constrain(db, context.max_bytes, context.timeout)
                 columns = {r[1] for r in db.execute(f'PRAGMA table_info("{source.table}")')}
                 if not {*source.columns, source.key_column} <= columns:
                     return out("unavailable", detail="schema_mismatch")

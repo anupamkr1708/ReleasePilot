@@ -23,6 +23,7 @@ from . import evidence as sources
 from . import incidents
 from .assertions import AssertionResult, Evidence, evaluate, present, same, value_at, verdict
 from .browser import Browser, Request, Session
+from .budget import blocking, phase, remaining
 from .errors import EngineError, PolicyError
 from .netpolicy import Pinned, Resolver, origin_of, pin, system_resolver
 from .original import verify_link
@@ -156,11 +157,13 @@ class Journey:
         source = next(s for s in self.target.profile.evidence_sources if s.id == source_id)
         context = self.context(correlation)
         try:
-            self.revalidate(self.grant)
-            item = await sources.ADAPTERS[source.adapter].collect(ref, source, context)
-            self.revalidate(self.grant)
+            await blocking(self.revalidate, self.grant)
+            with phase("evidence"):
+                item = await sources.ADAPTERS[source.adapter].collect(ref, source, context)
+            await blocking(self.revalidate, self.grant)
             if isinstance(source, RestSource) and source.linked_id and item.status == "observed":
-                verify_link(
+                await blocking(
+                    verify_link,
                     self.target,
                     self.scenario,
                     self.environ,
@@ -239,7 +242,7 @@ class Journey:
             if ready and (step.action == "wait_for" or found[0].ref):
                 return page, found[0]
             if poll + 1 < self.budgets.wait_polls:
-                await asyncio.sleep(self.budgets.poll_seconds)
+                await asyncio.sleep(remaining(self.budgets.poll_seconds))
         raise Stop("control_unresolved", "control_not_found")
 
     async def run_steps(self, session: Session) -> None:
@@ -256,8 +259,9 @@ class Journey:
                         raise Stop("invalid_dispatch")
                     self.spend()
                     self.cursor = list(await session.requests())
-                    self.claim(self.baseline)
-                    self.revalidate(self.grant)
+                    await blocking(self.claim, self.baseline)
+                    await blocking(self.revalidate, self.grant)
+                    remaining(1)
                     self.grant.check_time()
                     self.writes_dispatched += 1
                     self.trace.add("write_dispatch", step=index)
@@ -317,7 +321,7 @@ class Journey:
             if not unresolved and all(v and None not in v for v in observed.values()):
                 break
             if poll + 1 < self.budgets.wait_polls:
-                await asyncio.sleep(self.budgets.poll_seconds)
+                await asyncio.sleep(remaining(self.budgets.poll_seconds))
         if not stable:
             self.trace.add("network_cursor_changed")
         context = self.context(self.correlation_id)
@@ -377,7 +381,7 @@ class Journey:
             joiner = "&" if "?" in url else "?"
             url += joiner + urlencode({self.scenario.correlation.query_param: self.correlation_id})
         stop: str | None = None
-        deadline = asyncio.timeout(self.budgets.journey_seconds)
+        deadline = asyncio.timeout(remaining(self.budgets.journey_seconds))
         try:
             if self.browser is None:
                 raise Stop("interactive_read_refused")
@@ -420,11 +424,12 @@ class Journey:
 
     async def run(self) -> dict[str, Any]:
         profile, scenario = self.target.profile, self.scenario
-        self.revalidate(self.grant)
+        await blocking(self.revalidate, self.grant)
         self.grant.check_time()
         if scenario.mutation:
             # Only an operator-controlled disposable loopback transport is supported.
-            self.pins = pin(profile.connection, "local", self.resolver)
+            with phase("resolve"):
+                self.pins = await blocking(pin, profile.connection, "local", self.resolver)
             if len(self.pins) != 1 or self.pins[0].address != "127.0.0.1":
                 raise PolicyError("unsupported_session", "an isolated loopback instance is required")
         else:
@@ -432,7 +437,8 @@ class Journey:
             self.pins = []
         self.trace.add("destinations_pinned", count=len(self.pins))
         results: list[AssertionResult] = []
-        stop = await self.healthy()
+        with phase("health"):
+            stop = await self.healthy()
         if stop is None and scenario.preconditions:
             for ref in self.refs(scenario.preconditions):
                 await self.collect(ref, ref.removeprefix("before:"), None)
@@ -460,7 +466,8 @@ class Journey:
                 },
             }
             if scenario.mutation:
-                stop = await self.drive()
+                with phase("browser"):
+                    stop = await self.drive()
             # A journey that stopped before writing has nothing to assert against.
             if stop is None or self.writes_dispatched:
                 for ref in self.refs(scenario.assertions):

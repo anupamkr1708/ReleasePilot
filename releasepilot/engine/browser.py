@@ -14,12 +14,13 @@ import shutil
 import subprocess
 import tempfile
 from collections.abc import AsyncIterator
-from contextlib import asynccontextmanager
+from contextlib import ExitStack, asynccontextmanager
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Protocol
 
 from ..files import ROOT
+from .budget import blocking, cleanup_seconds, phase, remaining
 from .errors import EngineError
 from .netpolicy import Pinned, resolver_rules
 from .snapshot import Page, parse
@@ -72,7 +73,7 @@ def chromium_path() -> str:
         [node, "-p", "require('playwright').chromium.executablePath()"],
         cwd=ROOT,
         text=True,
-        timeout=5,
+        timeout=remaining(5),
     ).strip()
 
 
@@ -114,7 +115,7 @@ class McpSession:
         self.raw, self.tool_seconds = raw, tool_seconds
 
     async def _call(self, name: str, args: dict[str, Any]) -> str:
-        async with asyncio.timeout(self.tool_seconds):
+        async with asyncio.timeout(remaining(self.tool_seconds)):
             result = await self.raw.call_tool(name, args)
         if result.isError:
             raise EngineError("browser_tool_error", name)  # never the raw diagnostic
@@ -147,12 +148,21 @@ class PlaywrightBrowser:
     async def open(self, pins: list[Pinned], tool_seconds: float = 12) -> AsyncIterator[Session]:
         from langchain_mcp_adapters.client import MultiServerMCPClient
 
-        with tempfile.TemporaryDirectory() as directory:
-            config: Any = launch_config(directory, pins)
-            async with MultiServerMCPClient({"browser": config}).session("browser") as raw:
-                schemas = {
-                    t.name: set(t.inputSchema.get("properties", {})) for t in (await raw.list_tools()).tools
-                }
-                if any(n not in schemas or not k <= schemas[n] for n, k in REQUIRED_TOOLS.items()):
-                    raise EngineError("mcp_schema_changed", "browser tool schema differs")
-                yield McpSession(raw, tool_seconds)
+        with ExitStack() as measurements, tempfile.TemporaryDirectory() as directory:
+            with phase("browser_config"):
+                config: Any = await blocking(launch_config, directory, pins)
+            # MCP uses task-local cancel scopes. Always close it on the entering task.
+            async with asyncio.timeout(remaining(900)) as lifecycle:
+                async with MultiServerMCPClient({"browser": config}).session("browser") as raw:
+                    try:
+                        schemas = {
+                            t.name: set(t.inputSchema.get("properties", {}))
+                            for t in (await raw.list_tools()).tools
+                        }
+                        if any(n not in schemas or not k <= schemas[n] for n, k in REQUIRED_TOOLS.items()):
+                            raise EngineError("mcp_schema_changed", "browser tool schema differs")
+                        yield McpSession(raw, tool_seconds)
+                    finally:
+                        measurements.enter_context(phase("browser_teardown"))
+                        if not lifecycle.expired():
+                            lifecycle.reschedule(asyncio.get_running_loop().time() + cleanup_seconds())
