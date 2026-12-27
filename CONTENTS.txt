@@ -18,6 +18,7 @@ releasepilot/docs/ENGINEERING_AUDIT.md
 releasepilot/docs/EXPERIMENT.md
 releasepilot/docs/HOSTED_BOUNDARY.md
 releasepilot/docs/IMPLEMENTATION_REPORT.md
+releasepilot/docs/P21-CAPABILITIES.md
 releasepilot/docs/SANDBOX_INTERFACE.md
 releasepilot/docs/SETUP.md
 releasepilot/docs/SOURCES.md
@@ -181,6 +182,7 @@ releasepilot/tests/test_p1_gate.py
 releasepilot/tests/test_p1_handoff.py
 releasepilot/tests/test_p1_private.py
 releasepilot/tests/test_p1_repairs.py
+releasepilot/tests/test_p21_compatibility.py
 releasepilot/tests/test_p2_budget.py
 releasepilot/tests/test_p2_measure.py
 releasepilot/tests/test_p2_onboard.py

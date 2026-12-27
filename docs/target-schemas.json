@@ -155,6 +155,20 @@
               }
             ],
             "title": "Equals"
+          },
+          "seconds": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0,
+                "maximum": 60,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Seconds"
           }
         },
         "required": [
@@ -163,6 +177,47 @@
           "equals"
         ],
         "title": "Health",
+        "type": "object"
+      },
+      "PendingWhen": {
+        "additionalProperties": false,
+        "properties": {
+          "status": {
+            "enum": [
+              202,
+              425,
+              503
+            ],
+            "title": "Status",
+            "type": "integer"
+          },
+          "pointer": {
+            "maxLength": 256,
+            "minLength": 1,
+            "title": "Pointer",
+            "type": "string"
+          },
+          "equals": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "boolean"
+              }
+            ],
+            "title": "Equals"
+          }
+        },
+        "required": [
+          "status",
+          "pointer",
+          "equals"
+        ],
+        "title": "PendingWhen",
         "type": "object"
       },
       "Policy": {
@@ -531,9 +586,69 @@
             "maxItems": 3,
             "title": "Pending",
             "type": "array"
+          },
+          "pending_when": {
+            "items": {
+              "$ref": "#/$defs/PendingWhen"
+            },
+            "maxItems": 3,
+            "title": "Pending When",
+            "type": "array"
+          },
+          "anchor": {
+            "default": "collection",
+            "enum": [
+              "collection",
+              "dispatch_lower_bound"
+            ],
+            "title": "Anchor",
+            "type": "string"
           }
         },
         "title": "Visibility",
+        "type": "object"
+      },
+      "WriteBoundary": {
+        "additionalProperties": false,
+        "description": "Required proofs, never a grant. Version 1 implements the existing fixture only.",
+        "properties": {
+          "version": {
+            "const": "1",
+            "title": "Version",
+            "type": "string"
+          },
+          "instance": {
+            "enum": [
+              "fixture",
+              "operator_lifecycle"
+            ],
+            "title": "Instance",
+            "type": "string"
+          },
+          "rest": {
+            "enum": [
+              "instance_header",
+              "operator_lifecycle"
+            ],
+            "title": "Rest",
+            "type": "string"
+          },
+          "exchange": {
+            "enum": [
+              "fixture_receipt",
+              "typed_http"
+            ],
+            "title": "Exchange",
+            "type": "string"
+          }
+        },
+        "required": [
+          "version",
+          "instance",
+          "rest",
+          "exchange"
+        ],
+        "title": "WriteBoundary",
         "type": "object"
       }
     },
@@ -543,6 +658,17 @@
         "const": "3",
         "title": "Schema Version",
         "type": "string"
+      },
+      "write_boundary": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/WriteBoundary"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null
       },
       "target": {
         "$ref": "#/$defs/TargetInfo"
@@ -652,6 +778,7 @@
           },
           "op": {
             "enum": [
+              "absent",
               "exists",
               "equals",
               "not_equals",

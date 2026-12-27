@@ -77,11 +77,33 @@ class AbsentMarker(Model):
     equals: Scalar
 
 
+class PendingWhen(Model):
+    status: Literal[202, 425, 503]
+    pointer: str = Field(min_length=1, max_length=256)
+    equals: str | int | bool
+
+    @model_validator(mode="after")
+    def valid_marker(self) -> PendingWhen:
+        if not self.pointer.startswith("/") or re.search(r"~(?![01])", self.pointer):
+            raise ValueError("pending marker needs a JSON pointer")
+        return self
+
+
 class Visibility(Model):
     reads: int = Field(default=1, ge=1, le=4)
     seconds: float = Field(default=5, gt=0, le=15)
     delay: float = Field(default=0.1, ge=0.01, le=1)
     pending: list[Literal[202, 425, 503]] = Field(default_factory=list, max_length=3)
+    pending_when: list[PendingWhen] = Field(default_factory=list, max_length=3)
+    anchor: Literal["collection", "dispatch_lower_bound"] = "collection"
+
+    @model_validator(mode="after")
+    def pending_policy(self) -> Visibility:
+        if self.pending_when and self.pending:
+            raise ValueError("choose status-only or typed pending predicates")
+        if len({m.status for m in self.pending_when}) != len(self.pending_when):
+            raise ValueError("only one pending predicate per status")
+        return self
 
 
 class BoundSource(Model):
@@ -121,6 +143,16 @@ class Health(Model):
     path: str
     pointer: str
     equals: Scalar
+    seconds: float | None = Field(default=None, gt=0, le=60)
+
+
+class WriteBoundary(Model):
+    """Required proofs, never a grant. Version 1 implements the existing fixture only."""
+
+    version: Literal["1"]
+    instance: Literal["fixture", "operator_lifecycle"]
+    rest: Literal["instance_header", "operator_lifecycle"]
+    exchange: Literal["fixture_receipt", "typed_http"]
 
 
 class ReviewedFileRemediation(Model):
@@ -148,6 +180,7 @@ class ScenarioRef(Model):
 
 class Profile(Model):
     schema_version: Literal["3"]
+    write_boundary: WriteBoundary | None = None
     target: TargetInfo
     connection: Connection
     budgets: Budgets = Field(default_factory=Budgets)
@@ -240,7 +273,9 @@ class ValueFrom(Model):
         return self
 
 
-Op = Literal["exists", "equals", "not_equals", "gt", "gte", "lt", "lte", "length_equals", "matches_schema"]
+Op = Literal[
+    "absent", "exists", "equals", "not_equals", "gt", "gte", "lt", "lte", "length_equals", "matches_schema"
+]
 NUMERIC_OPS = ("gt", "gte", "lt", "lte")
 
 
@@ -256,9 +291,9 @@ class Assertion(Model):
     @model_validator(mode="after")
     def operands(self) -> Assertion:
         given = "expected" in self.model_fields_set
-        if self.op == "exists":
+        if self.op in ("exists", "absent"):
             if given or self.expected_from:
-                raise ValueError("exists takes no expected value")
+                raise ValueError(f"{self.op} takes no expected value")
         elif given == (self.expected_from is not None):
             raise ValueError("give exactly one of expected or expected_from")
         if self.offset is not None and self.expected_from is None:
@@ -476,7 +511,17 @@ def _local_refs_only(schema: Any) -> None:
             _local_refs_only(item)
 
 
+def require_boundary(profile: Profile) -> None:
+    boundary = profile.write_boundary
+    if boundary is None:
+        return  # Existing v3 files retain all mandatory fixture checks.
+    _require(boundary.instance == "fixture", "unsupported_instance_proof", boundary.instance)
+    _require(boundary.rest == "instance_header", "unsupported_rest_proof", boundary.rest)
+    _require(boundary.exchange == "fixture_receipt", "unsupported_exchange_proof", boundary.exchange)
+
+
 def _cross_check(profile: Profile, scenario: Scenario) -> None:
+    require_boundary(profile)
     name = scenario.id
     sources = {s.id: s for s in profile.evidence_sources}
     _require(len(sources) == len(profile.evidence_sources), "duplicate_source", "evidence ids repeat")
@@ -503,6 +548,28 @@ def _cross_check(profile: Profile, scenario: Scenario) -> None:
             where = f"{name}.{a.id}"
             _require(known(a.evidence, before_only), "unknown_evidence", f"{where}: {a.evidence!r}")
             _pointer(a.pointer, where)
+            if a.op == "absent":
+                _require(
+                    before_only and not a.pointer and scenario.mutation is not None,
+                    "invalid_absence_check",
+                    where,
+                )
+                lookup = sources[a.evidence[7:]]
+                if isinstance(lookup, RestSource):
+                    marker = lookup.absent
+                    _require(
+                        marker is not None
+                        and marker.status == 404
+                        and bool(marker.pointer)
+                        and isinstance(marker.equals, str)
+                        and bool(marker.equals)
+                        and lookup.collection is None
+                        and bool(PLACEHOLDER.search(lookup.path)),
+                        "invalid_absence_check",
+                        where,
+                    )
+                else:
+                    _require(bool(PLACEHOLDER.fullmatch(lookup.key)), "invalid_absence_check", where)
             if a.expected_from and a.expected_from.evidence:
                 ref = a.expected_from.evidence
                 _require(known(ref, before_only), "unknown_evidence", f"{where}: {ref!r}")
@@ -555,6 +622,8 @@ def _cross_check(profile: Profile, scenario: Scenario) -> None:
             template = other.path if isinstance(other, RestSource) else other.key
             _require("{correlation_id}" not in template, "correlated_precondition", name)
     for a in scenario.preconditions:
+        if a.op == "absent":
+            continue
         looked_up = sources[a.evidence[7:]]
         text = looked_up.path if isinstance(looked_up, RestSource) else looked_up.key
         _require(
@@ -697,7 +766,7 @@ def _dependencies(profile: Profile, scenario: Scenario, sources: dict[str, Evide
     edges: dict[tuple[str, str], set[tuple[str, str]]] = {}
     used: set[str] = set()
 
-    def kind(ref: str, pointer: str) -> str:
+    def kind(ref: str, pointer: str, *, absence: bool = False) -> str:
         if ref.startswith("response:"):
             return "integer"
         if ref == "ui":
@@ -713,7 +782,9 @@ def _dependencies(profile: Profile, scenario: Scenario, sources: dict[str, Evide
         source = sources[ref.removeprefix("before:")]
         used.add(source.id)
         template = source.path if isinstance(source, RestSource) else source.key
-        if ref.startswith("before:"):
+        if isinstance(source, RestSource) and source.visibility.anchor == "dispatch_lower_bound":
+            _require(mutation is not None and not ref.startswith("before:"), "invalid_anchor", name)
+        if ref.startswith("before:") and not absence:
             _require(
                 "{correlation_id}" not in template and "key" not in source.identity.values(),
                 "correlated_precondition",
@@ -730,7 +801,7 @@ def _dependencies(profile: Profile, scenario: Scenario, sources: dict[str, Evide
 
     for a in scenario.preconditions + scenario.assertions:
         left = (a.evidence, a.pointer)
-        actual = kind(*left)
+        actual = kind(*left, absence=a.op == "absent")
         dep = a.expected_from
         if dep and dep.evidence:
             right = (dep.evidence, dep.pointer or "")

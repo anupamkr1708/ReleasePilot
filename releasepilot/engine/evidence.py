@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import json
+import math
 import os
 import re
 import sqlite3
@@ -58,6 +59,7 @@ class Context:
 
     instance: str | None = None
     payload: Mapping[str, str | int] = field(default_factory=dict)
+    dispatch_lower_bound: float | None = None
 
     def record(self, ref: str, adapter: str, kind: str, status: str, **extra: Any) -> Evidence:
         return Evidence.model_validate(
@@ -158,7 +160,13 @@ def attributed(document: Any, source: RestSource | SqliteSource, context: Contex
 class RestReadOnly:
     async def collect(self, ref: str, source: RestSource, context: Context) -> Evidence:
         policy = source.visibility
-        deadline = time.monotonic() + remaining(policy.seconds)
+        start = time.monotonic()
+        deadline = start + remaining(policy.seconds)
+        if policy.anchor == "dispatch_lower_bound":
+            anchor = context.dispatch_lower_bound
+            if anchor is None or not math.isfinite(anchor) or anchor > start:
+                return context.record(ref, "rest", "http", "unavailable", detail="anchor_unavailable")
+            deadline = min(deadline, anchor + policy.seconds)
         for index in range(policy.reads):
             left = deadline - time.monotonic()
             if left <= 0:
@@ -177,7 +185,11 @@ class RestReadOnly:
                 or deadline - time.monotonic() <= policy.delay
             ):
                 return item
-            await asyncio.sleep(policy.delay)
+            try:
+                async with asyncio.timeout(remaining(deadline - time.monotonic())):
+                    await asyncio.sleep(policy.delay)
+            except TimeoutError:
+                break
         return context.record(ref, "rest", "http", "unavailable", detail="visibility_deadline")
 
     async def _read(self, ref: str, source: RestSource, context: Context) -> Evidence:
@@ -211,6 +223,14 @@ class RestReadOnly:
             document = None
         if status in source.visibility.pending:
             return out("unavailable", detail="visibility_pending")
+        for predicate in source.visibility.pending_when:
+            if status == predicate.status:
+                if document is None:
+                    return out("unavailable", detail="invalid_json")
+                actual = value_at(document, predicate.pointer)
+                if type(actual) is not type(predicate.equals) or actual != predicate.equals:
+                    return out("unavailable", detail="pending_marker_mismatch")
+                return out("unavailable", detail="visibility_pending")
         marker = source.absent
         if (
             marker

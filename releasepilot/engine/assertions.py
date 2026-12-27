@@ -133,6 +133,13 @@ def evaluate(assertion: Assertion, evidence: dict[str, Evidence], correlation_id
     if reason or item is None:
         return out("indeterminate", reason or "evidence_not_collected")
 
+    if assertion.op == "absent":
+        if item.status == "observed":
+            return out("failed", "entity_present")
+        if (item.adapter, item.detail) in {("rest", "declared_absent"), ("sqlite", "no_row")}:
+            return out("passed", "absence_confirmed")
+        return out("indeterminate", "absence_unproven")
+
     expected = assertion.expected
     source = assertion.expected_from
     if source is not None:

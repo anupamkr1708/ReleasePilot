@@ -29,7 +29,7 @@ from .netpolicy import Pinned, Resolver, origin_of, pin, system_resolver
 from .original import verify_link
 from .permissions import Grant, arguments, digest
 from .snapshot import Node, Page
-from .spec import Assertion, Locator, RestSource, Scenario, Step, Target, UiField
+from .spec import Assertion, Locator, RestSource, Scenario, Step, Target, UiField, require_boundary
 
 
 class Stop(Exception):
@@ -130,6 +130,8 @@ class Journey:
         self.cursor: list[Request] = []
         self.writes_dispatched = 0
         self.write_uncertain = False
+        self.dispatch_started: float | None = None
+        self.dispatch_lower_bound: float | None = None
         self.pins: list[Pinned] = []
         self.evidence: dict[str, Evidence] = {}
 
@@ -148,6 +150,7 @@ class Journey:
             timeout=min(self.budgets.tool_seconds, 5),
             environ=self.environ,
             instance=self.grant.instance,
+            dispatch_lower_bound=self.dispatch_lower_bound,
             payload=arguments(self.scenario, self.grant.key, self.scenario.mutation.payload)
             if self.scenario.mutation
             else {},
@@ -202,8 +205,17 @@ class Journey:
         if health is None:
             return None
         try:
-            status, body = await sources.fetch(self.pins[0], health.path, {}, 4096, 3)
-            document = sources.decode(body)
+            if health.seconds is None:
+                status, body = await sources.fetch(self.pins[0], health.path, {}, 4096, 3)
+                document = sources.decode(body)
+            else:
+                cap = remaining(health.seconds)
+                end = time.monotonic() + cap
+                async with asyncio.timeout(cap):
+                    status, body = await sources.fetch(self.pins[0], health.path, {}, 4096, cap)
+                    document = sources.decode(body)
+                if time.monotonic() >= end:
+                    return "health_check_failed"
         except (ValueError, RecursionError):
             return "health_check_failed"
         except Exception as exc:  # transport and budget errors: the target did not answer
@@ -259,6 +271,8 @@ class Journey:
                         raise Stop("invalid_dispatch")
                     self.spend()
                     self.cursor = list(await session.requests())
+                    # The one-shot boundary cannot accept this grant until the durable claim.
+                    self.dispatch_started = time.monotonic()
                     await blocking(self.claim, self.baseline)
                     await blocking(self.revalidate, self.grant)
                     remaining(1)
@@ -338,6 +352,21 @@ class Journey:
                 and await self.receipt(expectation.method, expectation.path, status)
             )
             ref = f"response:{expectation.id}"
+            if (
+                proven
+                and status is not None
+                and 200 <= status < 300
+                and any(
+                    rule.evidence == ref
+                    and rule.pointer == "/status"
+                    and rule.op == "equals"
+                    and rule.expected == status
+                    for rule in self.scenario.assertions
+                )
+            ):
+                # Response arrival is NOT acceptance time. Use the earlier local sample
+                # only after a unique successful exchange and matching boundary receipt.
+                self.dispatch_lower_bound = self.dispatch_started
             self.evidence[ref] = context.record(
                 ref,
                 "playwright",
@@ -424,6 +453,7 @@ class Journey:
 
     async def run(self) -> dict[str, Any]:
         profile, scenario = self.target.profile, self.scenario
+        require_boundary(profile)
         await blocking(self.revalidate, self.grant)
         self.grant.check_time()
         if scenario.mutation:
