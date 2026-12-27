@@ -158,3 +158,7 @@ They do not establish general accuracy on unseen applications.
 
 See [verification methodology](docs/VERIFICATION.md) and
 [experiment design](docs/EXPERIMENT.md).
+
+## Operational review
+
+See [P2 operator notes](docs/p2-operations.md) for report consistency, retention, active budgets, private recovery and independent evaluation.

@@ -30,6 +30,10 @@ releasepilot/docs/evaluation/engine-fault-matrix.json
 releasepilot/docs/evaluation/engine-fault-matrix.md
 releasepilot/docs/github-tool-schemas.json
 releasepilot/docs/measured/README.md
+releasepilot/docs/p2-independent.md
+releasepilot/docs/p2-onboarding-template.json
+releasepilot/docs/p2-operations.md
+releasepilot/docs/p2-recovery.md
 releasepilot/docs/playwright-tool-schemas.json
 releasepilot/docs/pricing-example.json
 releasepilot/docs/target-schemas.json
@@ -63,6 +67,7 @@ releasepilot/releasepilot/eligibility.py
 releasepilot/releasepilot/engine/__init__.py
 releasepilot/releasepilot/engine/assertions.py
 releasepilot/releasepilot/engine/browser.py
+releasepilot/releasepilot/engine/budget.py
 releasepilot/releasepilot/engine/cli.py
 releasepilot/releasepilot/engine/errors.py
 releasepilot/releasepilot/engine/evidence.py
@@ -71,6 +76,7 @@ releasepilot/releasepilot/engine/journey.py
 releasepilot/releasepilot/engine/netpolicy.py
 releasepilot/releasepilot/engine/original.py
 releasepilot/releasepilot/engine/permissions.py
+releasepilot/releasepilot/engine/recovery.py
 releasepilot/releasepilot/engine/remediation.py
 releasepilot/releasepilot/engine/report.py
 releasepilot/releasepilot/engine/service.py
@@ -109,6 +115,9 @@ releasepilot/scripts/native_pricing.py
 releasepilot/scripts/native_probe.py
 releasepilot/scripts/p1-contracts.json
 releasepilot/scripts/p1_oracle.py
+releasepilot/scripts/p2_drill.py
+releasepilot/scripts/p2_measure.py
+releasepilot/scripts/p2_onboard.py
 releasepilot/scripts/package_release.py
 releasepilot/scripts/provider_smoke.py
 releasepilot/scripts/qa
@@ -172,6 +181,11 @@ releasepilot/tests/test_p1_gate.py
 releasepilot/tests/test_p1_handoff.py
 releasepilot/tests/test_p1_private.py
 releasepilot/tests/test_p1_repairs.py
+releasepilot/tests/test_p2_budget.py
+releasepilot/tests/test_p2_measure.py
+releasepilot/tests/test_p2_onboard.py
+releasepilot/tests/test_p2_recovery.py
+releasepilot/tests/test_p2_state.py
 releasepilot/tests/test_publication.py
 releasepilot/tests/test_recovery.py
 releasepilot/tests/test_release_12.py

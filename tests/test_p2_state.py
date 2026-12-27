@@ -150,3 +150,18 @@ def test_v2_orphans_roll_back(tmp_path):
         assert db.execute("SELECT seq FROM verifications").fetchone() == (30,)
         with pytest.raises(sqlite3.IntegrityError):
             upgraded.add_verification("absent", {})
+
+
+def test_purge_refuses_pending_phases_and_busy_reader(proposed):
+    s, t, d = proposed
+    rid = d["run_id"]
+    assert not s.purge(0)
+    approve(s, d)
+    assert not s.purge(0)
+    s.store.transition(rid, "approved", "claimed")
+    assert not s.purge(0)
+    with s._lock(rid), pytest.raises(Refused, match="run_busy"):
+        s.report(rid)
+    s.store.transition(rid, "claimed", "unconfirmed")
+    assert not s.purge(0) and t.boundary.attempts == 1
+    assert s.report(rid)["approval"]["state"] == "unconfirmed"

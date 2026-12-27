@@ -17,7 +17,7 @@ env:
     tests/test_engine_policy.py tests/test_engine_service.py
     tests/test_engine_authorization.py tests/test_engine_browser.py
     scripts/evaluate_p0.py scripts/evaluate_p1.py scripts/p1_oracle.py scripts/handoff.py
-    tests/test_p0.py tests/test_p1*.py
+    tests/test_p0.py tests/test_p1*.py tests/test_p2*.py scripts/p2_*.py
 
 jobs:
   quality:

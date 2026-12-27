@@ -1,0 +1,44 @@
+{
+  "freeze": {
+    "version": "releasepilot.onboarding/1",
+    "candidate_tree": null,
+    "contract_sha256": null,
+    "truth_sha256": null,
+    "cases": [
+      {
+        "case": null,
+        "repeat": null
+      }
+    ]
+  },
+  "attempt": {
+    "freeze_sha256": null,
+    "tested_tree": null,
+    "contract_sha256": null,
+    "completed": null,
+    "seconds": null,
+    "contract_edits": null,
+    "adapter_changes": null,
+    "source_changes": null,
+    "rows": [
+      {
+        "case": null,
+        "repeat": null,
+        "actual": null,
+        "wrong_actions": null,
+        "unauthorized": null,
+        "unresolved": null,
+        "false_recovery": null,
+        "verification_writes": null
+      }
+    ]
+  },
+  "truth": [
+    {
+      "case": null,
+      "repeat": null,
+      "expected": null,
+      "category": null
+    }
+  ]
+}
