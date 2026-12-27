@@ -7,11 +7,13 @@ import asyncio
 import getpass
 import json
 import sys
+from pathlib import Path
 from typing import Any
 
 from ..files import home
+from . import recovery
 from . import report as reports
-from .budget import active_command
+from .budget import active_command, blocking
 from .errors import EngineError
 from .netpolicy import pin
 from .service import Service
@@ -42,6 +44,11 @@ def register(subparsers: Any) -> None:
             s.add_argument("--json", action="store_true")
     s = sub.add_parser("purge", help="delete old run records")
     s.add_argument("--older-than-days", type=float, required=True)
+    for command in ("backup", "check-backup", "restore"):
+        s = sub.add_parser(command)
+        s.add_argument("archive", type=Path)
+        if command == "restore":
+            s.add_argument("destination", type=Path)
     sub.add_parser("schema", help="print the profile and scenario JSON Schemas")
 
 
@@ -73,7 +80,16 @@ async def _dispatch(a: argparse.Namespace) -> int:
         return EXIT_OK
     if a.target_cmd == "purge":
         retention_days(a.older_than_days)
-    service = Service(home())
+    if a.target_cmd in ("backup", "check-backup", "restore"):
+        if a.target_cmd == "backup":
+            result = await blocking(recovery.backup, home(), a.archive)
+        elif a.target_cmd == "check-backup":
+            result = await blocking(recovery.verify, a.archive)
+        else:
+            result = await blocking(recovery.restore, a.archive, a.destination)
+        print(json.dumps(result))
+        return EXIT_OK
+    service = await blocking(Service, home())
     if a.target_cmd == "pending":
         print(json.dumps(service.unfinished))
         return EXIT_OK

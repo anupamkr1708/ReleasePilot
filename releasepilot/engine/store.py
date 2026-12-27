@@ -12,13 +12,13 @@ import math
 import shutil
 import sqlite3
 import time
-from time import monotonic
 import uuid
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
+from time import monotonic
 from typing import Any, Literal
 
 from filelock import FileLock, Timeout
@@ -159,6 +159,9 @@ AND (o.state IS NULL OR o.state IN ('expired','rejected','invalidated','not_exec
 class Store:
     def __init__(self, directory: Path) -> None:
         directory.mkdir(parents=True, exist_ok=True, mode=0o700)
+        if (directory / "archive.json").exists():
+            raise Refused("sealed_archive", "restore the sealed archive before inspecting it")
+        self.archived = False
         self.directory = directory
         self.path = directory / "engine.sqlite"
         with self.transaction() as db:
@@ -183,10 +186,20 @@ class Store:
                 check_owners(db)
             elif version != SCHEMA:
                 raise Refused("unsupported_state_version", f"database is version {version}")
+            custody = db.execute("SELECT archived FROM custody WHERE id=1").fetchone()
+            if custody is None or custody[0] not in (0, 1):
+                raise Refused("invalid_custody", "missing deployment status")
+            self.archived = bool(custody[0])
         self.path.chmod(0o600)
+
+    def require_live(self) -> None:
+        if self.archived:
+            raise Refused("quarantined", "restored history has no authority")
 
     @contextmanager
     def transaction(self, *, reading: bool = False) -> Iterator[sqlite3.Connection]:
+        if not reading:
+            self.require_live()
         db = sqlite3.connect(self.path, timeout=remaining(0.10), isolation_level=None)
         db.row_factory = sqlite3.Row
         try:
@@ -200,6 +213,8 @@ class Store:
             }:
                 raise Refused("unsafe_journal", "a durable SQLite journal is required")
             db.execute("PRAGMA foreign_keys = ON")
+            if reading:
+                db.execute("PRAGMA query_only=ON")
             until = monotonic() + remaining(5)
             while True:
                 remaining(5)
@@ -325,7 +340,7 @@ class Store:
                 self._event(db, run_id, "confirmed_not_executed", "interrupted_before_intent")
 
     def pending(self) -> list[str]:
-        with self.transaction() as db:
+        with self.transaction(reading=True) as db:
             return [
                 r[0]
                 for r in _rows(
@@ -337,7 +352,7 @@ class Store:
             ]
 
     def business(self, run_id: str) -> dict[str, Any] | None:
-        with self.transaction() as db:
+        with self.transaction(reading=True) as db:
             row = db.execute(
                 "SELECT b.*,p.body,p.spent FROM business b JOIN permissions p "
                 "ON p.id=b.permission_id AND p.bound=b.run_id WHERE run_id=?",
@@ -407,14 +422,14 @@ class Store:
         )
 
     def run(self, run_id: str) -> dict[str, Any]:
-        with self.transaction() as db:
+        with self.transaction(reading=True) as db:
             row = db.execute("SELECT * FROM runs WHERE run_id=?", (run_id,)).fetchone()
         if row is None:
             raise Refused("unknown_run", "no such run")
         return {**dict(row), "record": json.loads(row["record"])}
 
     def operation(self, run_id: str) -> dict[str, Any] | None:
-        with self.transaction() as db:
+        with self.transaction(reading=True) as db:
             row = db.execute("SELECT * FROM operations WHERE run_id=?", (run_id,)).fetchone()
         if row is None:
             return None
@@ -469,7 +484,8 @@ class Store:
             raise Refused("approval_expired", "permission expired before the transition")
 
     def history(self, run_id: str) -> list[dict[str, Any]]:
-        with self.transaction() as db:
+        transaction = self.transaction(reading=True) if self.archived else self.transaction()
+        with transaction as db:
             rows = _rows(
                 db.execute(
                     "SELECT from_state, to_state, at FROM transitions WHERE run_id=? ORDER BY seq",
@@ -483,7 +499,7 @@ class Store:
             db.execute("INSERT INTO verifications(run_id, body) VALUES (?,?)", (run_id, json.dumps(body)))
 
     def verifications(self, run_id: str) -> list[dict[str, Any]]:
-        with self.transaction() as db:
+        with self.transaction(reading=True) as db:
             rows = _rows(db.execute("SELECT body FROM verifications WHERE run_id=? ORDER BY seq", (run_id,)))
         return [json.loads(r["body"]) for r in rows]
 
@@ -512,6 +528,7 @@ class Store:
 
     def purge(self, older_than_days: float) -> list[str]:
         """One strict cutoff per invocation. Busy owners are skipped until a later sweep."""
+        self.require_live()
         cutoff = time.time() - retention_days(older_than_days) * 86400
         with self.transaction(reading=True) as db:
             ids = [

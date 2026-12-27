@@ -122,6 +122,7 @@ class Service:
     async def verify(
         self, profile_path: Path | str, scenario_id: str, *, grant_id: str = ""
     ) -> dict[str, Any]:
+        self.store.require_live()
         with phase("profile"):
             path = await blocking(Path(profile_path).resolve)
             target = await blocking(load, path)
@@ -213,6 +214,7 @@ class Service:
     # -- decisions ---------------------------------------------------------
 
     def _operation(self, run_id: str) -> dict[str, Any]:
+        self.store.require_live()
         if self.store.business(run_id) is None:
             self.store.run(run_id)
             raise Refused("legacy_run", "historical runs are observation only")
@@ -309,6 +311,7 @@ class Service:
         return target, plan
 
     def _guard(self, plan: Plan) -> None:
+        self.store.require_live()
         op = self._operation(plan.run_id)
         if op["state"] != "claimed" or self._binding(plan.run_id, op)[1] != plan:
             raise PreconditionFailed("intent_altered", "claim changed before dispatch")
@@ -328,6 +331,7 @@ class Service:
         return await blocking(self._owned_execute, run_id)
 
     def _owned_execute(self, run_id: str) -> dict[str, Any]:
+        self.store.require_live()
         try:
             with self._lock(run_id):
                 self._execute(run_id)
@@ -362,6 +366,7 @@ class Service:
     @bounded
     def reconcile(self, run_id: str) -> dict[str, Any]:
         """Close a claim left by a dead process. Observes only; never dispatches again."""
+        self.store.require_live()
         try:
             with self._lock(run_id):
                 operation = self._operation(run_id)
@@ -384,6 +389,7 @@ class Service:
         return await blocking(self._owned_reverify, run_id)
 
     def _owned_reverify(self, run_id: str) -> dict[str, Any]:
+        self.store.require_live()
         try:
             with self._lock(run_id):
                 operation = self._operation(run_id)
@@ -397,6 +403,7 @@ class Service:
     @bounded
     def reconcile_business(self, run_id: str) -> dict[str, Any]:
         """Read only. A lost process releases the same lock that protects active dispatch."""
+        self.store.require_live()
         try:
             with self._lock(run_id):
                 self._verify_recovery(run_id)
@@ -405,6 +412,7 @@ class Service:
             raise Refused("run_busy", "an owner is still active") from exc
 
     def _verify_recovery(self, run_id: str) -> None:
+        self.store.require_live()
         business = self.store.business(run_id)
         if not business:
             raise Refused("legacy_run", "there is no immutable business identity")
