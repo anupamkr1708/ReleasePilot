@@ -15,6 +15,7 @@ from .errors import EngineError
 from .netpolicy import pin
 from .service import Service
 from .spec import json_schemas, load
+from .store import retention_days
 
 EXIT_OK, EXIT_INCIDENT, EXIT_ERROR, EXIT_INCONCLUSIVE = 0, 1, 2, 3
 
@@ -68,6 +69,8 @@ async def _dispatch(a: argparse.Namespace) -> int:
             )
         )
         return EXIT_OK
+    if a.target_cmd == "purge":
+        retention_days(a.older_than_days)
     service = Service(home())
     if a.target_cmd == "pending":
         print(json.dumps(service.unfinished))

@@ -5,7 +5,6 @@ from __future__ import annotations
 import hashlib
 import json
 import os
-import shutil
 import time
 import uuid
 from collections.abc import Mapping
@@ -26,7 +25,7 @@ from .original import assess
 from .permissions import Grant
 from .remediation import Plan, RemediationAdapter, ReviewedFile, review_text
 from .spec import Target, load
-from .store import Store
+from .store import Store, ownership
 
 ACTION_OUTCOME = {
     "succeeded": outcomes.SUCCEEDED,
@@ -58,9 +57,7 @@ class Service:
         self.adapters: dict[str, RemediationAdapter] = {reviewed.operation: reviewed}
 
     def _lock(self, run_id: str) -> FileLock:
-        if str(uuid.UUID(run_id)) != run_id:
-            raise Refused("malformed_run_id", "expected a canonical run UUID")
-        return FileLock(str(self.store.directory / f"run-{run_id}.lock"), timeout=1)
+        return ownership(self.store.directory, run_id)
 
     # -- verify and propose ------------------------------------------------
 
@@ -177,7 +174,7 @@ class Service:
             self.store.finish(record, bool(proof and proof["committed"]))
             operation, unavailable = self._propose(target, run_id, record)
             self.store.propose(run_id, operation, unavailable)
-            return self.report(run_id)
+            return self._publish(run_id)
 
     # -- decisions ---------------------------------------------------------
 
@@ -205,20 +202,20 @@ class Service:
                 raise Refused("digest_mismatch", "the digest does not name this proposal")
             if operation["state"] == "approved":
                 self._validated(run_id, operation)
-                return self.report(run_id)
+                return self._publish(run_id)
             if operation["state"] == "proposed" and time.time() >= operation["expires"]:
                 self.store.transition(run_id, "proposed", "expired")
                 raise Refused("approval_expired", "the proposal expired; verify again")
             if operation["state"] == "proposed":
                 self._validated(run_id, operation)
             self.store.transition(run_id, "proposed", "approved", unexpired=True, decided_by=operator[:64])
-        return self.report(run_id)
+            return self._publish(run_id)
 
     def reject(self, run_id: str, operator: str) -> dict[str, Any]:
         with self._lock(run_id):
             state = self._operation(run_id)["state"]
             self.store.transition(run_id, state, "rejected", decided_by=operator[:64])
-        return self.report(run_id)
+            return self._publish(run_id)
 
     # -- execution ---------------------------------------------------------
 
@@ -293,9 +290,9 @@ class Service:
         try:
             with self._lock(run_id):
                 await self._execute(run_id)
+                return self._publish(run_id)
         except Timeout as exc:
             raise Refused("run_busy", "another process holds this run") from exc
-        return self.report(run_id)
 
     async def _execute(self, run_id: str) -> None:
         operation = self._operation(run_id)
@@ -335,9 +332,9 @@ class Service:
                 self.store.transition(
                     run_id, "claimed", "unconfirmed", receipt={"observed": observed, "at": now()}
                 )
+                return self._publish(run_id)
         except Timeout as exc:
             raise Refused("run_busy", "an execution is still running") from exc
-        return self.report(run_id)
 
     async def reverify(self, run_id: str) -> dict[str, Any]:
         try:
@@ -346,16 +343,16 @@ class Service:
                 if operation["state"] not in ("succeeded", "unconfirmed"):
                     raise Refused("nothing_to_verify", f"the operation is {operation['state']}")
                 self._verify_recovery(run_id)
+                return self._publish(run_id)
         except Timeout as exc:
             raise Refused("run_busy", "another process holds this run") from exc
-        return self.report(run_id)
 
     def reconcile_business(self, run_id: str) -> dict[str, Any]:
         """Read only. A lost process releases the same lock that protects active dispatch."""
         try:
             with self._lock(run_id):
                 self._verify_recovery(run_id)
-                return self.report(run_id)
+                return self._publish(run_id)
         except Timeout as exc:
             raise Refused("run_busy", "an owner is still active") from exc
 
@@ -382,21 +379,17 @@ class Service:
     # -- reporting ---------------------------------------------------------
 
     def report(self, run_id: str) -> dict[str, Any]:
-        record = self.store.run(run_id)["record"]
-        document = reports.compose(
-            record,
-            self.store.operation(run_id),
-            self.store.history(run_id),
-            self.store.verifications(run_id),
-            ACTION_OUTCOME,
-            self.store.business(run_id),
-        )
+        try:
+            with self._lock(run_id):
+                return self._publish(run_id)
+        except Timeout as exc:
+            raise Refused("run_busy", "run already owned") from exc
+
+    def _publish(self, run_id: str) -> dict[str, Any]:
+        """Caller owns the run from before snapshot acquisition through publication."""
+        document = reports.from_snapshot(self.store.snapshot(run_id), ACTION_OUTCOME)
         reports.export(self.store.directory / "engine-runs" / run_id, document)
         return document
 
     def purge(self, older_than_days: float) -> list[str]:
-        removed = self.store.purge(older_than_days)
-        for run_id in removed:
-            shutil.rmtree(self.store.directory / "engine-runs" / run_id, ignore_errors=True)
-            (self.store.directory / f"run-{run_id}.lock").unlink(missing_ok=True)
-        return removed
+        return self.store.purge(older_than_days)

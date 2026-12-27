@@ -3,14 +3,35 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import re
 from pathlib import Path
 from typing import Any
 
 from .. import outcomes
 from ..files import atomic, save
+from .errors import Refused
+from .store import Snapshot
 
 REPORT_SCHEMA = "releasepilot.engine.report/3"
+
+
+def from_snapshot(snapshot: Snapshot, outcomes_by_state: dict[str, str]) -> dict[str, Any]:
+    operation = json.loads(snapshot.operation) if snapshot.operation else None
+    if operation:
+        operation["body"] = json.loads(operation["body"])
+        operation["receipt"] = json.loads(operation["receipt"] or "null")
+    business = json.loads(snapshot.business) if snapshot.business else None
+    if business:
+        business["observation"] = json.loads(business["observation"] or "null")
+    return compose(
+        json.loads(snapshot.record),
+        operation,
+        [json.loads(h) for h in snapshot.history],
+        [json.loads(v) for v in snapshot.verifications],
+        outcomes_by_state,
+        business,
+    )
 
 
 def compose(
@@ -141,5 +162,37 @@ def summary(document: dict[str, Any]) -> str:
 
 
 def export(directory: Path, document: dict[str, Any]) -> None:
-    save(directory / "report.json", public(document))
-    atomic(directory / "summary.md", summary(document))
+    # Publish the descriptor last. A failed pair can always be rebuilt from SQLite.
+    body = json.dumps(public(document), indent=2, ensure_ascii=True) + "\n"
+    md = summary(document)
+    try:
+        if directory.parent.is_symlink() or directory.is_symlink():
+            raise OSError
+        atomic(directory / "report.json", body)
+        atomic(directory / "summary.md", md)
+        save(
+            directory / "pair.json",
+            {
+                "schema": "pair/1",
+                "report": hashlib.sha256(body.encode()).hexdigest(),
+                "summary": hashlib.sha256(md.encode()).hexdigest(),
+            },
+        )
+    except OSError as exc:
+        raise Refused("export_incomplete", "use show to rebuild the report") from exc
+
+
+def read_pair(directory: Path) -> tuple[dict[str, Any], str]:
+    try:
+        stamp = (directory / "pair.json").read_bytes()
+        body = (directory / "report.json").read_bytes()
+        md = (directory / "summary.md").read_bytes()
+        if stamp == (directory / "pair.json").read_bytes() and json.loads(stamp) == {
+            "schema": "pair/1",
+            "report": hashlib.sha256(body).hexdigest(),
+            "summary": hashlib.sha256(md).hexdigest(),
+        }:
+            return json.loads(body), md.decode()
+    except (ValueError, OSError) as exc:
+        raise Refused("export_incomplete", "missing report pair") from exc
+    raise Refused("export_incomplete", "report files have different revisions")

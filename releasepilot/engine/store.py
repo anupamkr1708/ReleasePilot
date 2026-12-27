@@ -8,19 +8,25 @@ compare-and-set on the previous state inside an immediate transaction.
 from __future__ import annotations
 
 import json
+import math
+import shutil
 import sqlite3
 import time
+import uuid
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Literal
+
+from filelock import FileLock, Timeout
 
 from .errors import Refused
 from .evidence import now
 from .permissions import Grant
 
-SCHEMA = 2
+SCHEMA = 3
 State = Literal["prepared", "dispatch_intent", "unknown", "confirmed_committed", "confirmed_not_executed"]
 JOURNAL = """
 CREATE TABLE permissions(id TEXT PRIMARY KEY,operation_id TEXT NOT NULL UNIQUE,body TEXT NOT NULL,
@@ -58,6 +64,85 @@ CREATE TABLE verifications (seq INTEGER PRIMARY KEY, run_id TEXT NOT NULL, body 
 """
 
 
+@dataclass(frozen=True, slots=True)
+class Snapshot:
+    """Immutable wire values. Decode only after releasing the read transaction."""
+
+    record: str
+    operation: str | None
+    history: tuple[str, ...]
+    verifications: tuple[str, ...]
+    business: str | None
+
+
+def retention_days(days: float) -> float:
+    if type(days) not in (float, int) or not 0 <= days <= 1e300 or not math.isfinite(days):
+        raise Refused("invalid_retention", "expected finite nonnegative days")
+    return days
+
+
+def ownership(directory: Path, run_id: str, timeout: float = 1) -> FileLock:
+    try:
+        if str(uuid.UUID(run_id)) != run_id:
+            raise ValueError
+    except ValueError as exc:
+        raise Refused("malformed_run_id", "expected a canonical run UUID") from exc
+    return FileLock(str(directory / f"run-{run_id}.lock"), timeout=timeout, thread_local=False)
+
+
+def _migrate(db: sqlite3.Connection) -> None:
+    # Preserve event sequence numbers, including holes from previously purged runs.
+    for table, columns in (
+        ("transitions", "from_state TEXT,to_state TEXT NOT NULL,at TEXT NOT NULL"),
+        ("verifications", "body TEXT NOT NULL"),
+    ):
+        if db.execute(
+            f"SELECT 1 FROM {table} t LEFT JOIN runs r USING(run_id) WHERE r.run_id IS NULL LIMIT 1"
+        ).fetchone():
+            raise Refused("orphan_state", "unowned history requires operator review")
+        db.execute(f"ALTER TABLE {table} RENAME TO old_{table}")
+        db.execute(
+            f"CREATE TABLE {table}(seq INTEGER PRIMARY KEY AUTOINCREMENT, "
+            f"run_id TEXT NOT NULL REFERENCES runs(run_id) ON DELETE CASCADE,{columns})"
+        )
+        db.execute(f"INSERT INTO {table} SELECT * FROM old_{table} ORDER BY seq")
+        db.execute(f"DROP TABLE old_{table}")
+        db.execute(f"CREATE INDEX {table}_run ON {table}(run_id,seq)")
+    db.execute("CREATE INDEX events_run ON business_events(run_id,seq)")
+    db.execute("CREATE TABLE cleanup(run_id TEXT PRIMARY KEY NOT NULL)")
+    db.execute(
+        "CREATE TABLE custody(id INTEGER PRIMARY KEY CHECK(id=1), "
+        "archived INTEGER NOT NULL CHECK(archived IN (0,1)))"
+    )
+    db.execute("INSERT INTO custody VALUES(1,0)")
+    db.execute(f"PRAGMA user_version={SCHEMA}")
+
+
+def check_owners(db: sqlite3.Connection) -> None:
+    if (
+        db.execute("PRAGMA foreign_key_check").fetchone()
+        or db.execute(
+            "SELECT 1 FROM business b JOIN permissions p ON b.permission_id=p.id "
+            "WHERE p.bound IS NOT b.run_id OR p.operation_id IS NOT b.operation_id LIMIT 1"
+        ).fetchone()
+    ):
+        raise Refused("orphan_state", "journal ownership mismatch")
+
+
+# Keep all legacy records and incomplete or uncertain operations. Never infer a terminal
+# state from age alone. Consumed permission rows survive deletion as permanent tombstones.
+ELIGIBLE = """
+SELECT r.run_id FROM runs r JOIN business b USING(run_id)
+LEFT JOIN operations o USING(run_id)
+WHERE r.created < ? AND b.state IN ('confirmed_committed','confirmed_not_executed')
+AND json_extract(r.record,'$.finished') IS NOT NULL
+AND json_extract(r.record,'$.verdict') != 'inconclusive'
+AND COALESCE(json_extract(b.observation,'$.verdict'),'') != 'inconclusive'
+AND (o.state IS NULL OR o.state IN ('expired','rejected','invalidated','not_executed')
+     OR (o.state='succeeded' AND b.observation IS NOT NULL))
+"""
+
+
 class Store:
     def __init__(self, directory: Path) -> None:
         directory.mkdir(parents=True, exist_ok=True, mode=0o700)
@@ -80,13 +165,15 @@ class Store:
                 for statement in JOURNAL.split(";"):
                     if statement.strip():
                         db.execute(statement)
-                db.execute(f"PRAGMA user_version = {SCHEMA}")
+            if version in (0, 1, 2):
+                _migrate(db)
+                check_owners(db)
             elif version != SCHEMA:
                 raise Refused("unsupported_state_version", f"database is version {version}")
         self.path.chmod(0o600)
 
     @contextmanager
-    def transaction(self) -> Iterator[sqlite3.Connection]:
+    def transaction(self, *, reading: bool = False) -> Iterator[sqlite3.Connection]:
         db = sqlite3.connect(self.path, timeout=5, isolation_level=None)
         db.row_factory = sqlite3.Row
         try:
@@ -99,7 +186,7 @@ class Store:
             }:
                 raise Refused("unsafe_journal", "a durable SQLite journal is required")
             db.execute("PRAGMA foreign_keys = ON")
-            db.execute("BEGIN IMMEDIATE")
+            db.execute("BEGIN" if reading else "BEGIN IMMEDIATE")
             try:
                 yield db
             except BaseException:
@@ -362,21 +449,73 @@ class Store:
             ).fetchall()
         return [json.loads(r["body"]) for r in rows]
 
+    def snapshot(self, run_id: str) -> Snapshot:
+        def timeline(query: str) -> tuple[sqlite3.Row, ...]:
+            rows = tuple(db.execute(query + " ORDER BY seq LIMIT 1025", (run_id,)))
+            if len(rows) > 1024:
+                raise Refused("history_limit", "history exceeds the report budget")
+            return rows
+
+        with self.transaction(reading=True) as db:
+            row = db.execute("SELECT record FROM runs WHERE run_id=?", (run_id,)).fetchone()
+            if not row:
+                raise Refused("unknown_run", "run missing or purged")
+            op = db.execute("SELECT * FROM operations WHERE run_id=?", (run_id,)).fetchone()
+            history = timeline("SELECT from_state,to_state,at FROM transitions WHERE run_id=?")
+            checks = timeline("SELECT body FROM verifications WHERE run_id=?")
+            business = db.execute(
+                "SELECT state,observation FROM business WHERE run_id=?", (run_id,)
+            ).fetchone()
+            events = timeline("SELECT * FROM business_events WHERE run_id=?")
+        return Snapshot(
+            row[0],
+            json.dumps(dict(op)) if op else None,
+            tuple(json.dumps(dict(h)) for h in history),
+            tuple(r[0] for r in checks),
+            json.dumps(dict(business, events=[dict(e) for e in events])) if business else None,
+        )
+
     def purge(self, older_than_days: float) -> list[str]:
-        """Delete old runs, never one that is approved or mid-execution."""
-        cutoff = time.time() - older_than_days * 86_400
-        with self.transaction() as db:
+        """One strict cutoff per invocation. Busy owners are skipped until a later sweep."""
+        cutoff = time.time() - retention_days(older_than_days) * 86400
+        with self.transaction(reading=True) as db:
             ids = [
-                r["run_id"]
-                for r in db.execute(
-                    "SELECT r.run_id FROM runs r LEFT JOIN operations o USING (run_id) "
-                    "WHERE NOT EXISTS (SELECT 1 FROM business b WHERE b.run_id=r.run_id "
-                    "AND b.state IN ('prepared','dispatch_intent','unknown')) AND r.created < ? "
-                    "AND COALESCE(o.state,'') NOT IN ('approved','claimed')",
-                    (cutoff,),
+                row[0]
+                for row in db.execute(
+                    "SELECT run_id FROM cleanup UNION ALL " + ELIGIBLE + " LIMIT 256", (cutoff,)
                 )
             ]
-            for run_id in ids:
-                for table in ("verifications", "transitions", "operations", "runs"):
-                    db.execute(f"DELETE FROM {table} WHERE run_id=?", (run_id,))
-        return ids
+        removed = []
+        for rid in ids:
+            try:
+                with ownership(self.directory, rid, 0):
+                    if self._retire(rid, cutoff):
+                        removed.append(rid)
+            except Timeout:
+                continue
+        return removed
+
+    def _retire(self, rid: str, cutoff: float) -> bool:
+        with self.transaction() as db:
+            if not db.execute("SELECT 1 FROM cleanup WHERE run_id=?", (rid,)).fetchone():
+                if not db.execute(ELIGIBLE + " AND r.run_id=?", (cutoff, rid)).fetchone():
+                    return False
+                db.execute("INSERT INTO cleanup VALUES(?)", (rid,))
+                db.execute("DELETE FROM operations WHERE run_id=?", (rid,))
+                db.execute("DELETE FROM runs WHERE run_id=?", (rid,))
+        # Only derived files are removed. Never unlink an ownership lock or a shared review.
+        root = self.directory / "engine-runs"
+        path = root / rid
+        try:
+            if root.is_symlink() or path.is_symlink():
+                raise OSError("unsafe report directory")
+            try:
+                shutil.rmtree(path)
+            except FileNotFoundError:
+                if path.exists():
+                    raise
+        except OSError as exc:
+            raise Refused("cleanup_pending", "retry purge after correcting local filesystem access") from exc
+        with self.transaction() as db:
+            db.execute("DELETE FROM cleanup WHERE run_id=?", (rid,))
+        return True
