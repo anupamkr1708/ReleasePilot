@@ -19,6 +19,7 @@ releasepilot/docs/EXPERIMENT.md
 releasepilot/docs/HOSTED_BOUNDARY.md
 releasepilot/docs/IMPLEMENTATION_REPORT.md
 releasepilot/docs/P21-CAPABILITIES.md
+releasepilot/docs/P22-HOSTED.md
 releasepilot/docs/SANDBOX_INTERFACE.md
 releasepilot/docs/SETUP.md
 releasepilot/docs/SOURCES.md
@@ -72,10 +73,13 @@ releasepilot/releasepilot/engine/budget.py
 releasepilot/releasepilot/engine/cli.py
 releasepilot/releasepilot/engine/errors.py
 releasepilot/releasepilot/engine/evidence.py
+releasepilot/releasepilot/engine/hosted.py
 releasepilot/releasepilot/engine/incidents.py
 releasepilot/releasepilot/engine/journey.py
 releasepilot/releasepilot/engine/netpolicy.py
 releasepilot/releasepilot/engine/original.py
+releasepilot/releasepilot/engine/paired.cjs
+releasepilot/releasepilot/engine/paired.py
 releasepilot/releasepilot/engine/permissions.py
 releasepilot/releasepilot/engine/recovery.py
 releasepilot/releasepilot/engine/remediation.py
@@ -183,6 +187,7 @@ releasepilot/tests/test_p1_handoff.py
 releasepilot/tests/test_p1_private.py
 releasepilot/tests/test_p1_repairs.py
 releasepilot/tests/test_p21_compatibility.py
+releasepilot/tests/test_p22_hosted.py
 releasepilot/tests/test_p2_budget.py
 releasepilot/tests/test_p2_measure.py
 releasepilot/tests/test_p2_onboard.py

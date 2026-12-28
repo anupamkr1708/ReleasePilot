@@ -20,16 +20,27 @@ from urllib.parse import urlencode
 import httpx
 
 from . import evidence as sources
-from . import incidents
+from . import incidents, paired
 from .assertions import AssertionResult, Evidence, evaluate, present, same, value_at, verdict
 from .browser import Browser, Request, Session
 from .budget import blocking, phase, remaining
 from .errors import EngineError, PolicyError
+from .hosted import Generation, require
 from .netpolicy import Pinned, Resolver, origin_of, pin, system_resolver
 from .original import verify_link
 from .permissions import Grant, arguments, digest
 from .snapshot import Node, Page
-from .spec import Assertion, Locator, RestSource, Scenario, Step, Target, UiField, require_boundary
+from .spec import (
+    Assertion,
+    HostedBoundary,
+    Locator,
+    RestSource,
+    Scenario,
+    Step,
+    Target,
+    UiField,
+    require_boundary,
+)
 
 
 class Stop(Exception):
@@ -111,6 +122,7 @@ class Journey:
         run_id: str,
         *,
         browser: Browser | None,
+        generation: Generation | None = None,
         grant: Grant,
         claim: Callable[[dict[str, Any]], None],
         revalidate: Callable[[Grant], None],
@@ -118,6 +130,8 @@ class Journey:
         environ: Mapping[str, str] = os.environ,
     ) -> None:
         self.target, self.scenario, self.run_id = target, scenario, run_id
+        self.generation = generation
+        self.exchange_digest: str | None = None
         self.browser, self.resolver, self.environ = browser, resolver, environ
         self.budgets = target.profile.budgets
         self.grant, self.claim, self.revalidate = grant, claim, revalidate
@@ -149,7 +163,7 @@ class Journey:
             max_bytes=self.budgets.evidence_bytes,
             timeout=min(self.budgets.tool_seconds, 5),
             environ=self.environ,
-            instance=self.grant.instance,
+            instance=None if self.generation else self.grant.instance,
             dispatch_lower_bound=self.dispatch_lower_bound,
             payload=arguments(self.scenario, self.grant.key, self.scenario.mutation.payload)
             if self.scenario.mutation
@@ -193,7 +207,9 @@ class Journey:
         return out
 
     async def healthy(self) -> str | None:
-        if self.scenario.mutation:
+        if getattr(self, "generation", None):
+            await blocking(self.revalidate, self.grant)
+        elif self.scenario.mutation:
             try:
                 status, body = await sources.fetch(self.pins[0], "/.well-known/rp-instance", {}, 4096, 3)
                 if status != 200 or sources.decode(body) != {"instance": self.grant.instance[1:]}:
@@ -405,6 +421,10 @@ class Journey:
 
     async def drive(self) -> str | None:
         """Run the browser part. Returns a stop code, or None if every step completed."""
+        policy = self.target.profile.write_boundary
+        if isinstance(policy, HostedBoundary):
+            assert self.generation
+            return await paired.drive(self, self.generation, policy)
         url = str(self.pins[0].origin) + self.scenario.entry
         if self.scenario.correlation.query_param:
             joiner = "&" if "?" in url else "?"
@@ -454,6 +474,10 @@ class Journey:
     async def run(self) -> dict[str, Any]:
         profile, scenario = self.target.profile, self.scenario
         require_boundary(profile)
+        require(
+            isinstance(profile.write_boundary, HostedBoundary) == (self.generation is not None),
+            "operator_required",
+        )
         await blocking(self.revalidate, self.grant)
         self.grant.check_time()
         if scenario.mutation:
@@ -462,6 +486,8 @@ class Journey:
                 self.pins = await blocking(pin, profile.connection, "local", self.resolver)
             if len(self.pins) != 1 or self.pins[0].address != "127.0.0.1":
                 raise PolicyError("unsupported_session", "an isolated loopback instance is required")
+            if self.generation:
+                require(str(self.pins[0].origin) == self.generation.origin)
         else:
             # An observation has no network capability. Only SQLite sources can compile here.
             self.pins = []
@@ -505,6 +531,14 @@ class Journey:
                         await self.collect(ref, ref, self.correlation_id)
                 results = [evaluate(a, self.evidence, self.correlation_id) for a in scenario.assertions]
         outcome, reason = verdict(results) if results else ("inconclusive", stop or "nothing_asserted")
+        if self.generation and self.writes_dispatched:
+            policy = profile.write_boundary
+            assert isinstance(policy, HostedBoundary)
+            item = self.evidence.get(policy.storage_source)
+            if self.exchange_digest is None or not item or item.status != "observed":
+                outcome, reason = "inconclusive", "exchange_or_storage_unavailable"
+            elif digest(item.payload) != self.exchange_digest:
+                outcome, reason = "inconclusive", "exchange_storage_conflict"
         if stop == "precondition_unmet" or stop == "origin_violation":
             outcome, reason = "inconclusive", stop
         elif stop in ("health_check_failed", "target_unreachable"):
@@ -532,6 +566,7 @@ class Journey:
                 pointers.setdefault(a.expected_from.evidence, set()).add(a.expected_from.pointer or "")
         return {
             "verdict": outcome,
+            **({"exchange_digest": self.exchange_digest} if self.generation else {}),
             "reason_code": reason,
             "correlation_id": self.correlation_id,
             "writes_dispatched": self.writes_dispatched,

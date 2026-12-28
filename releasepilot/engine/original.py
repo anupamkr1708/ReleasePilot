@@ -13,18 +13,31 @@ from typing import Any
 from .budget import constrain, remaining
 from .errors import EngineError, Refused
 from .evidence import minimal, now
-from .permissions import Grant, arguments, storage
-from .spec import Proof, Scenario, Target, inside, load
+from .permissions import Grant, arguments, digest, storage
+from .spec import HostedBoundary, Proof, Scenario, Target, inside, load
 
 
-def _lookup(path: Path, proof: Proof, key: str, payload: dict[str, str | int], limit: int) -> dict[str, Any]:
+def _lookup(
+    path: Path,
+    proof: Proof,
+    key: str,
+    payload: dict[str, str | int],
+    limit: int,
+    boundary: HostedBoundary | None = None,
+) -> dict[str, Any]:
     # Table and column identifiers are constrained by SqlName. Only values are bound.
     with closing(sqlite3.connect(path.as_uri() + "?mode=ro", uri=True, timeout=remaining(0.2))) as db:
         db.row_factory = sqlite3.Row
         db.execute("PRAGMA query_only=ON")
         constrain(db, limit, 2)
         db.execute("BEGIN")
-        rows = db.execute(f'SELECT * FROM "{proof.table}" WHERE "{proof.key}"=? LIMIT 2', (key,)).fetchall()
+        selection = "*"
+        if boundary:
+            fields = {proof.key, boundary.accepted_ms, *proof.identity, *proof.invariants}
+            selection = ", ".join(f'"{name}"' for name in sorted(fields))
+        rows = db.execute(
+            f'SELECT {selection} FROM "{proof.table}" WHERE "{proof.key}"=? LIMIT 2', (key,)
+        ).fetchall()
         if len(rows) != 1:
             raise Refused("ambiguous_identity" if rows else "not_visible", "no unique original row")
         row = dict(rows[0])
@@ -96,12 +109,14 @@ def assess(path: str, grant: Grant, record: dict[str, Any], environ: Mapping[str
             raise Refused("no_mutation", "there is no write to reconcile")
         root, _ = storage(target, scenario, environ)
         proof = mutation.proof
+        boundary = target.profile.write_boundary
         row = _lookup(
             inside(root, proof.database),
             proof,
             grant.key,
             arguments(scenario, grant.key, mutation.payload),
             target.profile.budgets.evidence_bytes,
+            boundary if isinstance(boundary, HostedBoundary) else None,
         )
         identity = arguments(scenario, grant.key, proof.identity)
         if any(type(row.get(k)) is not type(v) or row[k] != v for k, v in identity.items()):
@@ -117,6 +132,13 @@ def assess(path: str, grant: Grant, record: dict[str, Any], environ: Mapping[str
             if receipt and receipt != [minimal(row[proof.link.primary])]:
                 raise Refused("identity_mismatch", "receipt differs from the original")
         result["committed"] = True
+        if isinstance(boundary, HostedBoundary):
+            names = set(mutation.payload) | set(proof.invariants) | {boundary.accepted_ms}
+            stamp = record.get("exchange_digest")
+            if not stamp or not names <= row.keys():
+                raise Refused("exchange_unproven", "no complete original exchange")
+            if digest({k: row[k] for k in names}) != stamp:
+                raise Refused("exchange_storage_conflict", "original projection changed")
         expected = arguments(scenario, grant.key, proof.invariants)
         if any(type(row.get(k)) is not type(v) for k, v in expected.items()):
             raise Refused("incomplete_proof", "required typed evidence is unavailable")

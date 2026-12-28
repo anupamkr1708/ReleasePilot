@@ -22,12 +22,14 @@ from .browser import Browser, PlaywrightBrowser
 from .budget import active_command, blocking, bounded, cleanup_seconds, command, phase, timings
 from .errors import ConfigError, EngineError, PreconditionFailed, Refused
 from .evidence import now
+from .hosted import Generation, require
 from .journey import Journey
 from .netpolicy import Resolver, system_resolver
 from .original import assess
+from .paired import preflight
 from .permissions import Grant
 from .remediation import Plan, RemediationAdapter, ReviewedFile, review_text
-from .spec import Target, load
+from .spec import HostedBoundary, Target, load
 from .store import Store, ownership
 
 ACTION_OUTCOME = {
@@ -120,13 +122,27 @@ class Service:
 
     @active_command
     async def verify(
-        self, profile_path: Path | str, scenario_id: str, *, grant_id: str = ""
+        self,
+        profile_path: Path | str,
+        scenario_id: str,
+        *,
+        grant_id: str = "",
+        generation: Generation | None = None,
     ) -> dict[str, Any]:
         self.store.require_live()
         with phase("profile"):
             path = await blocking(Path(profile_path).resolve)
             target = await blocking(load, path)
         scenario = target.scenario(scenario_id)
+        if isinstance(target.profile.write_boundary, HostedBoundary):
+            if type(generation) is not Generation or self.browser is not None:
+                raise Refused(
+                    "operator_required", "a live hosted generation and the fixed browser are required"
+                )
+            await blocking(generation.check, target, scenario, self.environ, self.store, grant_id)
+            await blocking(preflight)
+        else:
+            require(generation is None, "wrong_authority")
         run_id = str(uuid.uuid4())
         record: dict[str, Any] = {
             "run_id": run_id,
@@ -153,6 +169,8 @@ class Service:
             if current.sha256 != target.sha256:
                 raise Refused("contract_changed", "contract changed during preparation")
             grant.validate_binding(current, current.scenario(scenario_id), self.environ)
+            if generation:
+                generation.check(current, current.scenario(scenario_id), self.environ, self.store, grant_id)
 
         # A fresh UUID has no prior owner. Do not wait on the event loop.
         with ownership(self.store.directory, run_id, 0):
@@ -164,13 +182,14 @@ class Service:
                     self.store.dispatch(run_id, grant, baseline, validate)
 
                 browser = self.browser
-                if scenario.mutation and browser is None:
+                if scenario.mutation and browser is None and generation is None:
                     browser = PlaywrightBrowser()
                 journey = Journey(
                     target,
                     scenario,
                     run_id,
                     browser=browser,
+                    generation=generation,
                     grant=grant,
                     claim=claim,
                     revalidate=validate,

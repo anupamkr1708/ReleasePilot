@@ -179,6 +179,59 @@
         "title": "Health",
         "type": "object"
       },
+      "HostedBoundary": {
+        "additionalProperties": false,
+        "description": "One reviewed in-process ASGI generation. No authority is conveyed by this declaration.",
+        "properties": {
+          "version": {
+            "const": "2",
+            "title": "Version",
+            "type": "string"
+          },
+          "mode": {
+            "const": "operator_asgi",
+            "title": "Mode",
+            "type": "string"
+          },
+          "media": {
+            "const": "application/json",
+            "title": "Media",
+            "type": "string"
+          },
+          "max_bytes": {
+            "maximum": 8192,
+            "minimum": 64,
+            "title": "Max Bytes",
+            "type": "integer"
+          },
+          "business_key": {
+            "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,63}$",
+            "title": "Business Key",
+            "type": "string"
+          },
+          "accepted_ms": {
+            "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,63}$",
+            "title": "Accepted Ms",
+            "type": "string"
+          },
+          "storage_source": {
+            "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$",
+            "title": "Storage Source",
+            "type": "string"
+          }
+        },
+        "required": [
+          "version",
+          "mode",
+          "media",
+          "max_bytes",
+          "business_key",
+          "accepted_ms",
+          "storage_source"
+        ],
+        "title": "HostedBoundary",
+        "type": "object"
+      },
       "PendingWhen": {
         "additionalProperties": false,
         "properties": {
@@ -665,10 +718,14 @@
             "$ref": "#/$defs/WriteBoundary"
           },
           {
+            "$ref": "#/$defs/HostedBoundary"
+          },
+          {
             "type": "null"
           }
         ],
-        "default": null
+        "default": null,
+        "title": "Write Boundary"
       },
       "target": {
         "$ref": "#/$defs/TargetInfo"

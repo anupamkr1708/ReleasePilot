@@ -155,6 +155,18 @@ class WriteBoundary(Model):
     exchange: Literal["fixture_receipt", "typed_http"]
 
 
+class HostedBoundary(Model):
+    """One reviewed in-process ASGI generation. No authority is conveyed by this declaration."""
+
+    version: Literal["2"]
+    mode: Literal["operator_asgi"]
+    media: Literal["application/json"]
+    max_bytes: int = Field(ge=64, le=8192)
+    business_key: SqlName
+    accepted_ms: SqlName
+    storage_source: Identifier
+
+
 class ReviewedFileRemediation(Model):
     """Replace one workspace file with one pre-reviewed artifact from the profile directory."""
 
@@ -180,7 +192,7 @@ class ScenarioRef(Model):
 
 class Profile(Model):
     schema_version: Literal["3"]
-    write_boundary: WriteBoundary | None = None
+    write_boundary: WriteBoundary | HostedBoundary | None = None
     target: TargetInfo
     connection: Connection
     budgets: Budgets = Field(default_factory=Budgets)
@@ -513,6 +525,8 @@ def _local_refs_only(schema: Any) -> None:
 
 def require_boundary(profile: Profile) -> None:
     boundary = profile.write_boundary
+    if isinstance(boundary, HostedBoundary):
+        return  # Service also requires a live, independently bound operator handle.
     if boundary is None:
         return  # Existing v3 files retain all mandatory fixture checks.
     _require(boundary.instance == "fixture", "unsupported_instance_proof", boundary.instance)
@@ -522,6 +536,8 @@ def require_boundary(profile: Profile) -> None:
 
 def _cross_check(profile: Profile, scenario: Scenario) -> None:
     require_boundary(profile)
+    if isinstance(profile.write_boundary, HostedBoundary):
+        _hosted(profile, scenario, profile.write_boundary)
     name = scenario.id
     sources = {s.id: s for s in profile.evidence_sources}
     _require(len(sources) == len(profile.evidence_sources), "duplicate_source", "evidence ids repeat")
@@ -726,6 +742,93 @@ def _cross_check(profile: Profile, scenario: Scenario) -> None:
         _require(proof.identity.get(proof.key) == "{correlation_id}", "key_binding", name)
 
     _dependencies(profile, scenario, sources)
+
+
+def _hosted(p: Profile, s: Scenario, b: HostedBoundary) -> None:
+    """Closed projection: echoed payload, fixed invariants and one server time in the same row."""
+    m = s.mutation
+    if not m or not s.steps:
+        raise ConfigError("unsupported_hosted_contract", s.id)
+    c = p.connection
+    _require(
+        p.target.environment == "local"
+        and set(p.target.allowed_effects) == {"read_only", "test_write"}
+        and re.fullmatch(r"http://127\.0\.0\.1:[1-9][0-9]{0,4}", c.base_url) is not None
+        and c.allowed_origins == [c.base_url]
+        and not c.allowed_private_cidrs
+        and not p.remediations
+        and not s.ui_fields
+        and not m.key_header
+        and not m.proof.document
+        and not m.proof.link
+        and b.max_bytes <= p.budgets.evidence_bytes
+        and all(re.fullmatch(r"/[A-Za-z0-9_/-]*", path) for path in (s.entry, m.path))
+        and s.entry != m.path
+        and s.steps[-1].side_effect
+        and s.steps[-1].target.role == "button"
+        and all(
+            (step.action, step.target.role) in {("fill", "textbox"), ("select", "combobox")}
+            for step in s.steps[:-1]
+        )
+        and len(s.steps) + 2 <= p.budgets.browser_calls
+        and (not p.health or p.health.seconds is not None),
+        "unsupported_hosted_contract",
+        s.id,
+    )
+    proof = m.proof
+    columns = set(m.payload) | set(proof.invariants) | {b.accepted_ms}
+    _require(
+        m.payload.get(proof.key) == "{correlation_id}"
+        and b.business_key in proof.identity
+        and isinstance(proof.identity[b.business_key], str)
+        and all(k == v for k, v in m.identity_fields.items())
+        and len(columns) == len(m.payload) + len(proof.invariants) + 1
+        and len(columns) <= 20
+        and all(
+            (isinstance(v, str) and len(v) <= 256) or (type(v) is int and abs(v) < 2**53)
+            for v in [*m.payload.values(), *proof.invariants.values()]
+        )
+        and len([a for a in s.assertions if a.evidence.startswith("response:") and a.pointer == "/status"])
+        == 1,
+        "invalid_exchange_projection",
+        s.id,
+    )
+    sql = [src for src in p.evidence_sources if isinstance(src, SqliteSource)]
+    _require(
+        len(sql) == 1
+        and sql[0].id == b.storage_source
+        and sql[0].table == proof.table
+        and sql[0].key_column == proof.key
+        and sql[0].key == "{correlation_id}"
+        and set(sql[0].columns) == columns
+        and sql[0].fields.get("/" + b.accepted_ms) == "integer"
+        and any(a.evidence == b.storage_source for a in s.assertions)
+        and any(a.op == "absent" and a.evidence == "before:" + b.storage_source for a in s.preconditions),
+        "unbound_exchange_storage",
+        s.id,
+    )
+    for src in p.evidence_sources:
+        if isinstance(src, RestSource):
+            bindings = set(src.identity.values())
+            _require(
+                not src.bearer_env
+                and not src.collection
+                and not src.visibility.pending
+                and "payload." + b.business_key in bindings
+                and ("key" in bindings or "payload." + proof.key in bindings)
+                and src.visibility.anchor == "dispatch_lower_bound"
+                and any(
+                    a.evidence == src.id
+                    and a.op == "gte"
+                    and a.offset is None
+                    and a.expected_from
+                    and a.expected_from.evidence == b.storage_source
+                    and a.expected_from.pointer == "/" + b.accepted_ms
+                    for a in s.assertions
+                ),
+                "unbound_exchange_source",
+                src.id,
+            )
 
 
 def _dependencies(profile: Profile, scenario: Scenario, sources: dict[str, EvidenceSource]) -> None:
