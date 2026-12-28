@@ -1,0 +1,28 @@
+{
+  "version": "rp.catalog.1",
+  "target": "inventory-local",
+  "operation": "reserve",
+  "effect": "test_write",
+  "cards": [
+    {
+      "scenario": "reserve-gadgets",
+      "description": "Reserve stock of gadgets",
+      "facts": [
+        {
+          "name": "units",
+          "value": 2
+        }
+      ]
+    },
+    {
+      "scenario": "reserve-widgets",
+      "description": "Reserve stock of widgets",
+      "facts": [
+        {
+          "name": "units",
+          "value": 3
+        }
+      ]
+    }
+  ]
+}

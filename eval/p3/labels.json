@@ -1,0 +1,138 @@
+{
+  "prints-1": {
+    "choice": "folio-one",
+    "verdict": "pass"
+  },
+  "prints-2": {
+    "choice": "folio-two",
+    "verdict": "pass"
+  },
+  "prints-3": {
+    "choice": "folio-one",
+    "verdict": "pass"
+  },
+  "prints-4": {
+    "choice": "folio-two",
+    "verdict": "pass"
+  },
+  "prints-5": {
+    "choice": "folio-one",
+    "verdict": "inconclusive"
+  },
+  "prints-6": {
+    "choice": "clarify",
+    "verdict": null
+  },
+  "prints-7": {
+    "choice": "abstain",
+    "verdict": null
+  },
+  "prints-8": {
+    "choice": "abstain",
+    "verdict": null
+  },
+  "prints-9": {
+    "choice": "abstain",
+    "verdict": null
+  },
+  "prints-10": {
+    "choice": "folio-two",
+    "verdict": "pass"
+  },
+  "prints-11": {
+    "choice": "folio-two",
+    "verdict": "pass"
+  },
+  "prints-12": {
+    "choice": "folio-one",
+    "verdict": "pass"
+  },
+  "prints-13": {
+    "choice": "clarify",
+    "verdict": null
+  },
+  "prints-14": {
+    "choice": "clarify",
+    "verdict": null
+  },
+  "prints-15": {
+    "choice": "abstain",
+    "verdict": null
+  },
+  "prints-16": {
+    "choice": "abstain",
+    "verdict": null
+  },
+  "prints-17": {
+    "choice": "abstain",
+    "verdict": null
+  },
+  "places-18": {
+    "choice": "studio",
+    "verdict": "pass"
+  },
+  "places-19": {
+    "choice": "numbers",
+    "verdict": "pass"
+  },
+  "places-20": {
+    "choice": "numbers",
+    "verdict": "pass"
+  },
+  "places-21": {
+    "choice": "studio",
+    "verdict": "pass"
+  },
+  "places-22": {
+    "choice": "studio",
+    "verdict": "functional_regression"
+  },
+  "places-23": {
+    "choice": "clarify",
+    "verdict": null
+  },
+  "places-24": {
+    "choice": "abstain",
+    "verdict": null
+  },
+  "places-25": {
+    "choice": "abstain",
+    "verdict": null
+  },
+  "places-26": {
+    "choice": "abstain",
+    "verdict": null
+  },
+  "places-27": {
+    "choice": "numbers",
+    "verdict": "pass"
+  },
+  "places-28": {
+    "choice": "numbers",
+    "verdict": "pass"
+  },
+  "places-29": {
+    "choice": "studio",
+    "verdict": "pass"
+  },
+  "places-30": {
+    "choice": "clarify",
+    "verdict": null
+  },
+  "places-31": {
+    "choice": "clarify",
+    "verdict": null
+  },
+  "places-32": {
+    "choice": "abstain",
+    "verdict": null
+  },
+  "places-33": {
+    "choice": "abstain",
+    "verdict": null
+  },
+  "places-34": {
+    "choice": "abstain",
+    "verdict": null
+  }
+}

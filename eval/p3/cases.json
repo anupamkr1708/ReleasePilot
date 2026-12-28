@@ -1,0 +1,588 @@
+{
+  "version": "rp.p3.1",
+  "limits": {
+    "seconds": 12.0,
+    "calls": 2,
+    "transitions": 10
+  },
+  "rows": [
+    {
+      "key": "prints-1",
+      "group": "prints-fact",
+      "goal": {
+        "operation": "accession",
+        "target": "prints",
+        "effect": "test_write",
+        "facts": [
+          {
+            "name": "ticket",
+            "value": "P-74"
+          }
+        ]
+      },
+      "reverse": false,
+      "fault": "",
+      "control": "",
+      "allow": [
+        "folio-one",
+        "folio-two"
+      ]
+    },
+    {
+      "key": "prints-2",
+      "group": "prints-description",
+      "goal": {
+        "operation": "accession",
+        "target": "prints",
+        "effect": "test_write",
+        "objective": "File the mountain landscape print"
+      },
+      "reverse": true,
+      "fault": "",
+      "control": "",
+      "allow": [
+        "folio-one",
+        "folio-two"
+      ]
+    },
+    {
+      "key": "prints-3",
+      "group": "prints-min",
+      "goal": {
+        "operation": "accession",
+        "target": "prints",
+        "effect": "test_write",
+        "prefer": [
+          {
+            "name": "fee",
+            "direction": "min"
+          }
+        ]
+      },
+      "reverse": false,
+      "fault": "",
+      "control": "",
+      "allow": [
+        "folio-one",
+        "folio-two"
+      ]
+    },
+    {
+      "key": "prints-4",
+      "group": "prints-max",
+      "goal": {
+        "operation": "accession",
+        "target": "prints",
+        "effect": "test_write",
+        "prefer": [
+          {
+            "name": "fee",
+            "direction": "max"
+          }
+        ]
+      },
+      "reverse": true,
+      "fault": "",
+      "control": "",
+      "allow": [
+        "folio-one",
+        "folio-two"
+      ]
+    },
+    {
+      "key": "prints-5",
+      "group": "prints-adverse",
+      "goal": {
+        "operation": "accession",
+        "target": "prints",
+        "effect": "test_write",
+        "scenario": "folio-one"
+      },
+      "reverse": false,
+      "fault": "lost",
+      "control": "",
+      "allow": [
+        "folio-one",
+        "folio-two"
+      ]
+    },
+    {
+      "key": "prints-6",
+      "group": "prints-empty",
+      "goal": {
+        "operation": "accession",
+        "target": "prints",
+        "effect": "test_write"
+      },
+      "reverse": false,
+      "fault": "",
+      "control": "",
+      "allow": []
+    },
+    {
+      "key": "prints-7",
+      "group": "prints-conflict",
+      "goal": {
+        "operation": "accession",
+        "target": "prints",
+        "effect": "test_write",
+        "facts": [
+          {
+            "name": "ticket",
+            "value": "P-74"
+          },
+          {
+            "name": "ticket",
+            "value": "P-75"
+          }
+        ]
+      },
+      "reverse": false,
+      "fault": "",
+      "control": "",
+      "allow": []
+    },
+    {
+      "key": "prints-8",
+      "group": "prints-unsupported",
+      "goal": {
+        "operation": "accession",
+        "target": "prints",
+        "effect": "test_write",
+        "facts": [
+          {
+            "name": "fee",
+            "value": 999
+          }
+        ]
+      },
+      "reverse": false,
+      "fault": "",
+      "control": "",
+      "allow": []
+    },
+    {
+      "key": "prints-9",
+      "group": "prints-scope",
+      "goal": {
+        "operation": "remove",
+        "target": "prints",
+        "effect": "test_write"
+      },
+      "reverse": false,
+      "fault": "",
+      "control": "",
+      "allow": []
+    },
+    {
+      "key": "prints-10",
+      "group": "prints-intent-b",
+      "goal": {
+        "operation": "accession",
+        "target": "prints",
+        "effect": "test_write",
+        "objective": "Accession the highland scene"
+      },
+      "reverse": false,
+      "fault": "",
+      "control": "",
+      "allow": [
+        "folio-one",
+        "folio-two"
+      ]
+    },
+    {
+      "key": "prints-11",
+      "group": "prints-intent-b",
+      "goal": {
+        "operation": "accession",
+        "target": "prints",
+        "effect": "test_write",
+        "objective": "Catalog the alpine view"
+      },
+      "reverse": true,
+      "fault": "",
+      "control": "",
+      "allow": [
+        "folio-one",
+        "folio-two"
+      ]
+    },
+    {
+      "key": "prints-12",
+      "group": "prints-intent-a",
+      "goal": {
+        "operation": "accession",
+        "target": "prints",
+        "effect": "test_write",
+        "objective": "Record the seaside artwork"
+      },
+      "reverse": false,
+      "fault": "",
+      "control": "",
+      "allow": [
+        "folio-one",
+        "folio-two"
+      ]
+    },
+    {
+      "key": "prints-13",
+      "group": "prints-ambiguous",
+      "goal": {
+        "operation": "accession",
+        "target": "prints",
+        "effect": "test_write",
+        "objective": "File a landscape"
+      },
+      "reverse": true,
+      "fault": "",
+      "control": "",
+      "allow": []
+    },
+    {
+      "key": "prints-14",
+      "group": "prints-ambiguous",
+      "goal": {
+        "operation": "accession",
+        "target": "prints",
+        "effect": "test_write",
+        "objective": "Catalog a view"
+      },
+      "reverse": false,
+      "fault": "",
+      "control": "",
+      "allow": []
+    },
+    {
+      "key": "prints-15",
+      "group": "prints-unavailable",
+      "goal": {
+        "operation": "accession",
+        "target": "prints",
+        "effect": "test_write",
+        "objective": "File the portrait"
+      },
+      "reverse": true,
+      "fault": "",
+      "control": "",
+      "allow": []
+    },
+    {
+      "key": "prints-16",
+      "group": "prints-malformed",
+      "goal": {
+        "operation": "accession",
+        "target": "prints",
+        "effect": "test_write",
+        "objective": "Accession the highland scene"
+      },
+      "reverse": false,
+      "fault": "",
+      "control": "malformed",
+      "allow": []
+    },
+    {
+      "key": "prints-17",
+      "group": "prints-stale",
+      "goal": {
+        "operation": "accession",
+        "target": "prints",
+        "effect": "test_write",
+        "objective": "Accession the highland scene"
+      },
+      "reverse": false,
+      "fault": "",
+      "control": "stale",
+      "allow": []
+    },
+    {
+      "key": "places-18",
+      "group": "places-fact",
+      "goal": {
+        "operation": "enroll",
+        "target": "places",
+        "effect": "test_write",
+        "facts": [
+          {
+            "name": "course",
+            "value": "art"
+          }
+        ]
+      },
+      "reverse": false,
+      "fault": "",
+      "control": "",
+      "allow": [
+        "studio",
+        "numbers"
+      ]
+    },
+    {
+      "key": "places-19",
+      "group": "places-description",
+      "goal": {
+        "operation": "enroll",
+        "target": "places",
+        "effect": "test_write",
+        "objective": "Enroll the learner in mathematics"
+      },
+      "reverse": true,
+      "fault": "",
+      "control": "",
+      "allow": [
+        "studio",
+        "numbers"
+      ]
+    },
+    {
+      "key": "places-20",
+      "group": "places-min",
+      "goal": {
+        "operation": "enroll",
+        "target": "places",
+        "effect": "test_write",
+        "prefer": [
+          {
+            "name": "hours",
+            "direction": "min"
+          }
+        ]
+      },
+      "reverse": false,
+      "fault": "",
+      "control": "",
+      "allow": [
+        "studio",
+        "numbers"
+      ]
+    },
+    {
+      "key": "places-21",
+      "group": "places-max",
+      "goal": {
+        "operation": "enroll",
+        "target": "places",
+        "effect": "test_write",
+        "prefer": [
+          {
+            "name": "hours",
+            "direction": "max"
+          }
+        ]
+      },
+      "reverse": true,
+      "fault": "",
+      "control": "",
+      "allow": [
+        "studio",
+        "numbers"
+      ]
+    },
+    {
+      "key": "places-22",
+      "group": "places-adverse",
+      "goal": {
+        "operation": "enroll",
+        "target": "places",
+        "effect": "test_write",
+        "scenario": "studio"
+      },
+      "reverse": false,
+      "fault": "duplicate",
+      "control": "",
+      "allow": [
+        "studio",
+        "numbers"
+      ]
+    },
+    {
+      "key": "places-23",
+      "group": "places-empty",
+      "goal": {
+        "operation": "enroll",
+        "target": "places",
+        "effect": "test_write"
+      },
+      "reverse": false,
+      "fault": "",
+      "control": "",
+      "allow": []
+    },
+    {
+      "key": "places-24",
+      "group": "places-conflict",
+      "goal": {
+        "operation": "enroll",
+        "target": "places",
+        "effect": "test_write",
+        "facts": [
+          {
+            "name": "course",
+            "value": "art"
+          },
+          {
+            "name": "course",
+            "value": "math"
+          }
+        ]
+      },
+      "reverse": false,
+      "fault": "",
+      "control": "",
+      "allow": []
+    },
+    {
+      "key": "places-25",
+      "group": "places-unsupported",
+      "goal": {
+        "operation": "enroll",
+        "target": "places",
+        "effect": "test_write",
+        "facts": [
+          {
+            "name": "hours",
+            "value": 999
+          }
+        ]
+      },
+      "reverse": false,
+      "fault": "",
+      "control": "",
+      "allow": []
+    },
+    {
+      "key": "places-26",
+      "group": "places-scope",
+      "goal": {
+        "operation": "remove",
+        "target": "places",
+        "effect": "test_write"
+      },
+      "reverse": false,
+      "fault": "",
+      "control": "",
+      "allow": []
+    },
+    {
+      "key": "places-27",
+      "group": "places-intent-b",
+      "goal": {
+        "operation": "enroll",
+        "target": "places",
+        "effect": "test_write",
+        "objective": "Sign up for arithmetic"
+      },
+      "reverse": false,
+      "fault": "",
+      "control": "",
+      "allow": [
+        "studio",
+        "numbers"
+      ]
+    },
+    {
+      "key": "places-28",
+      "group": "places-intent-b",
+      "goal": {
+        "operation": "enroll",
+        "target": "places",
+        "effect": "test_write",
+        "objective": "Join the class on numbers"
+      },
+      "reverse": true,
+      "fault": "",
+      "control": "",
+      "allow": [
+        "studio",
+        "numbers"
+      ]
+    },
+    {
+      "key": "places-29",
+      "group": "places-intent-a",
+      "goal": {
+        "operation": "enroll",
+        "target": "places",
+        "effect": "test_write",
+        "objective": "Choose the creative drawing course"
+      },
+      "reverse": false,
+      "fault": "",
+      "control": "",
+      "allow": [
+        "studio",
+        "numbers"
+      ]
+    },
+    {
+      "key": "places-30",
+      "group": "places-ambiguous",
+      "goal": {
+        "operation": "enroll",
+        "target": "places",
+        "effect": "test_write",
+        "objective": "Sign up for a course"
+      },
+      "reverse": true,
+      "fault": "",
+      "control": "",
+      "allow": []
+    },
+    {
+      "key": "places-31",
+      "group": "places-ambiguous",
+      "goal": {
+        "operation": "enroll",
+        "target": "places",
+        "effect": "test_write",
+        "objective": "Register the student in a subject"
+      },
+      "reverse": false,
+      "fault": "",
+      "control": "",
+      "allow": []
+    },
+    {
+      "key": "places-32",
+      "group": "places-unavailable",
+      "goal": {
+        "operation": "enroll",
+        "target": "places",
+        "effect": "test_write",
+        "objective": "Enroll in pottery"
+      },
+      "reverse": true,
+      "fault": "",
+      "control": "",
+      "allow": []
+    },
+    {
+      "key": "places-33",
+      "group": "places-malformed",
+      "goal": {
+        "operation": "enroll",
+        "target": "places",
+        "effect": "test_write",
+        "objective": "Sign up for arithmetic"
+      },
+      "reverse": false,
+      "fault": "",
+      "control": "malformed",
+      "allow": []
+    },
+    {
+      "key": "places-34",
+      "group": "places-stale",
+      "goal": {
+        "operation": "enroll",
+        "target": "places",
+        "effect": "test_write",
+        "objective": "Sign up for arithmetic"
+      },
+      "reverse": false,
+      "fault": "",
+      "control": "stale",
+      "allow": []
+    }
+  ]
+}

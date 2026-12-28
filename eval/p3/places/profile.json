@@ -1,0 +1,104 @@
+{
+  "schema_version": "3",
+  "write_boundary": {
+    "version": "2",
+    "mode": "operator_asgi",
+    "media": "application/json",
+    "max_bytes": 512,
+    "storage_source": "ledger",
+    "business_key": "ticket",
+    "accepted_ms": "received"
+  },
+  "workspace_env": "SYNTH",
+  "budgets": {
+    "journey_seconds": 22
+  },
+  "target": {
+    "id": "places",
+    "name": "places",
+    "instance": "gtemplate",
+    "environment": "local",
+    "allowed_effects": [
+      "read_only",
+      "test_write"
+    ]
+  },
+  "connection": {
+    "base_url": "http://127.0.0.1:8811",
+    "allowed_origins": [
+      "http://127.0.0.1:8811"
+    ]
+  },
+  "evidence_sources": [
+    {
+      "id": "ledger",
+      "adapter": "sqlite",
+      "database": "records.sqlite",
+      "table": "places",
+      "key_column": "token",
+      "key": "{correlation_id}",
+      "columns": [
+        "ticket",
+        "token",
+        "course",
+        "state",
+        "received"
+      ],
+      "fields": {
+        "/ticket": "string",
+        "/token": "string",
+        "/course": "string",
+        "/state": "string",
+        "/received": "integer"
+      },
+      "identity": {
+        "/ticket": "payload.ticket",
+        "/token": "key"
+      }
+    },
+    {
+      "id": "events",
+      "adapter": "rest",
+      "path": "/attendance/{input.ticket}",
+      "identity": {
+        "/ticket": "payload.ticket",
+        "/token": "payload.token"
+      },
+      "fields": {
+        "/ticket": "string",
+        "/token": "string",
+        "/recorded": "integer",
+        "/count": "integer"
+      },
+      "visibility": {
+        "anchor": "dispatch_lower_bound",
+        "reads": 2,
+        "seconds": 12,
+        "delay": 0.02,
+        "pending_when": [
+          {
+            "status": 202,
+            "pointer": "/phase",
+            "equals": "indexing"
+          }
+        ]
+      }
+    }
+  ],
+  "health": {
+    "path": "/ready",
+    "pointer": "/ready",
+    "equals": true,
+    "seconds": 2
+  },
+  "scenario_contracts": [
+    {
+      "id": "studio",
+      "file": "studio.json"
+    },
+    {
+      "id": "numbers",
+      "file": "numbers.json"
+    }
+  ]
+}

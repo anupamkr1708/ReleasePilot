@@ -1,0 +1,111 @@
+{
+  "schema_version": "3",
+  "id": "numbers",
+  "version": "1",
+  "objective": "Enroll the learner in mathematics",
+  "inputs": {
+    "ticket": "S-9"
+  },
+  "entry": "/",
+  "navigation_effect": "read_only",
+  "correlation": {
+    "query_param": "ref"
+  },
+  "preconditions": [
+    {
+      "id": "unused",
+      "op": "absent",
+      "evidence": "before:ledger"
+    }
+  ],
+  "steps": [
+    {
+      "action": "select",
+      "effect": "read_only",
+      "target": {
+        "role": "combobox",
+        "name": "Course"
+      },
+      "value": "math"
+    },
+    {
+      "action": "click",
+      "effect": "test_write",
+      "target": {
+        "role": "button",
+        "name": "Enroll"
+      }
+    }
+  ],
+  "mutation": {
+    "path": "/places",
+    "payload": {
+      "ticket": "{input.ticket}",
+      "course": "math",
+      "token": "{correlation_id}"
+    },
+    "identity_fields": {
+      "ticket": "ticket",
+      "course": "course"
+    },
+    "proof": {
+      "database": "records.sqlite",
+      "table": "places",
+      "key": "token",
+      "identity": {
+        "ticket": "{input.ticket}",
+        "course": "math"
+      },
+      "invariants": {
+        "state": "enrolled"
+      }
+    }
+  },
+  "responses": [
+    {
+      "id": "write",
+      "method": "POST",
+      "path": "/places"
+    }
+  ],
+  "assertions": [
+    {
+      "id": "status",
+      "op": "equals",
+      "evidence": "response:write",
+      "pointer": "/status",
+      "expected": 201
+    },
+    {
+      "id": "once",
+      "op": "equals",
+      "evidence": "response:write",
+      "pointer": "/count",
+      "expected": 1
+    },
+    {
+      "id": "state",
+      "op": "equals",
+      "evidence": "ledger",
+      "pointer": "/state",
+      "expected": "enrolled"
+    },
+    {
+      "id": "total",
+      "op": "equals",
+      "evidence": "events",
+      "pointer": "/count",
+      "expected": 1
+    },
+    {
+      "id": "order",
+      "op": "gte",
+      "evidence": "events",
+      "pointer": "/recorded",
+      "expected_from": {
+        "evidence": "ledger",
+        "pointer": "/received"
+      }
+    }
+  ]
+}

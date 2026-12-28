@@ -1,0 +1,36 @@
+{
+  "version": "rp.catalog.1",
+  "operation": "enroll",
+  "target": "places",
+  "effect": "test_write",
+  "cards": [
+    {
+      "scenario": "studio",
+      "description": "Enroll the learner in visual arts",
+      "facts": [
+        {
+          "name": "course",
+          "value": "art"
+        },
+        {
+          "name": "hours",
+          "value": 6
+        }
+      ]
+    },
+    {
+      "scenario": "numbers",
+      "description": "Enroll the learner in mathematics",
+      "facts": [
+        {
+          "name": "course",
+          "value": "math"
+        },
+        {
+          "name": "hours",
+          "value": 3
+        }
+      ]
+    }
+  ]
+}

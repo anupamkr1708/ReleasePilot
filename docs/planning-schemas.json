@@ -1,0 +1,979 @@
+{
+  "Scope": {
+    "$defs": {
+      "Card": {
+        "additionalProperties": false,
+        "properties": {
+          "scenario": {
+            "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$",
+            "title": "Scenario",
+            "type": "string"
+          },
+          "description": {
+            "maxLength": 220,
+            "minLength": 3,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9 ,?'-]*$",
+            "title": "Description",
+            "type": "string"
+          },
+          "facts": {
+            "items": {
+              "$ref": "#/$defs/Fact"
+            },
+            "maxItems": 8,
+            "minItems": 1,
+            "title": "Facts",
+            "type": "array"
+          }
+        },
+        "required": [
+          "scenario",
+          "description",
+          "facts"
+        ],
+        "title": "Card",
+        "type": "object"
+      },
+      "Fact": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$",
+            "title": "Name",
+            "type": "string"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9 _-]{0,39}$",
+                "type": "string"
+              },
+              {
+                "maximum": 1000000,
+                "minimum": -1000000,
+                "type": "integer"
+              }
+            ],
+            "title": "Value"
+          }
+        },
+        "required": [
+          "name",
+          "value"
+        ],
+        "title": "Fact",
+        "type": "object"
+      }
+    },
+    "additionalProperties": false,
+    "properties": {
+      "version": {
+        "const": "rp.catalog.1",
+        "title": "Version",
+        "type": "string"
+      },
+      "target": {
+        "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$",
+        "title": "Target",
+        "type": "string"
+      },
+      "operation": {
+        "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$",
+        "title": "Operation",
+        "type": "string"
+      },
+      "effect": {
+        "enum": [
+          "test_write",
+          "read_only"
+        ],
+        "title": "Effect",
+        "type": "string"
+      },
+      "cards": {
+        "items": {
+          "$ref": "#/$defs/Card"
+        },
+        "maxItems": 8,
+        "minItems": 1,
+        "title": "Cards",
+        "type": "array"
+      }
+    },
+    "required": [
+      "version",
+      "target",
+      "operation",
+      "effect",
+      "cards"
+    ],
+    "title": "Scope",
+    "type": "object"
+  },
+  "Catalog": {
+    "$defs": {
+      "Card": {
+        "additionalProperties": false,
+        "properties": {
+          "scenario": {
+            "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$",
+            "title": "Scenario",
+            "type": "string"
+          },
+          "description": {
+            "maxLength": 220,
+            "minLength": 3,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9 ,?'-]*$",
+            "title": "Description",
+            "type": "string"
+          },
+          "facts": {
+            "items": {
+              "$ref": "#/$defs/Fact"
+            },
+            "maxItems": 8,
+            "minItems": 1,
+            "title": "Facts",
+            "type": "array"
+          }
+        },
+        "required": [
+          "scenario",
+          "description",
+          "facts"
+        ],
+        "title": "Card",
+        "type": "object"
+      },
+      "Entry": {
+        "additionalProperties": false,
+        "properties": {
+          "card": {
+            "$ref": "#/$defs/Card"
+          },
+          "scenario_sha": {
+            "pattern": "^[a-f0-9]{64}$",
+            "title": "Scenario Sha",
+            "type": "string"
+          },
+          "arguments_sha": {
+            "pattern": "^[a-f0-9]{64}$",
+            "title": "Arguments Sha",
+            "type": "string"
+          }
+        },
+        "required": [
+          "card",
+          "scenario_sha",
+          "arguments_sha"
+        ],
+        "title": "Entry",
+        "type": "object"
+      },
+      "Fact": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$",
+            "title": "Name",
+            "type": "string"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9 _-]{0,39}$",
+                "type": "string"
+              },
+              {
+                "maximum": 1000000,
+                "minimum": -1000000,
+                "type": "integer"
+              }
+            ],
+            "title": "Value"
+          }
+        },
+        "required": [
+          "name",
+          "value"
+        ],
+        "title": "Fact",
+        "type": "object"
+      },
+      "Scope": {
+        "additionalProperties": false,
+        "properties": {
+          "version": {
+            "const": "rp.catalog.1",
+            "title": "Version",
+            "type": "string"
+          },
+          "target": {
+            "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$",
+            "title": "Target",
+            "type": "string"
+          },
+          "operation": {
+            "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$",
+            "title": "Operation",
+            "type": "string"
+          },
+          "effect": {
+            "enum": [
+              "test_write",
+              "read_only"
+            ],
+            "title": "Effect",
+            "type": "string"
+          },
+          "cards": {
+            "items": {
+              "$ref": "#/$defs/Card"
+            },
+            "maxItems": 8,
+            "minItems": 1,
+            "title": "Cards",
+            "type": "array"
+          }
+        },
+        "required": [
+          "version",
+          "target",
+          "operation",
+          "effect",
+          "cards"
+        ],
+        "title": "Scope",
+        "type": "object"
+      }
+    },
+    "additionalProperties": false,
+    "properties": {
+      "scope": {
+        "$ref": "#/$defs/Scope"
+      },
+      "contract": {
+        "pattern": "^[a-f0-9]{64}$",
+        "title": "Contract",
+        "type": "string"
+      },
+      "generation": {
+        "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$",
+        "title": "Generation",
+        "type": "string"
+      },
+      "entries": {
+        "items": {
+          "$ref": "#/$defs/Entry"
+        },
+        "maxItems": 8,
+        "minItems": 1,
+        "title": "Entries",
+        "type": "array"
+      }
+    },
+    "required": [
+      "scope",
+      "contract",
+      "generation",
+      "entries"
+    ],
+    "title": "Catalog",
+    "type": "object"
+  },
+  "Goal": {
+    "$defs": {
+      "Fact": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$",
+            "title": "Name",
+            "type": "string"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9 _-]{0,39}$",
+                "type": "string"
+              },
+              {
+                "maximum": 1000000,
+                "minimum": -1000000,
+                "type": "integer"
+              }
+            ],
+            "title": "Value"
+          }
+        },
+        "required": [
+          "name",
+          "value"
+        ],
+        "title": "Fact",
+        "type": "object"
+      },
+      "Preference": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$",
+            "title": "Name",
+            "type": "string"
+          },
+          "direction": {
+            "enum": [
+              "min",
+              "max"
+            ],
+            "title": "Direction",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "direction"
+        ],
+        "title": "Preference",
+        "type": "object"
+      }
+    },
+    "additionalProperties": false,
+    "properties": {
+      "target": {
+        "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$",
+        "title": "Target",
+        "type": "string"
+      },
+      "operation": {
+        "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$",
+        "title": "Operation",
+        "type": "string"
+      },
+      "effect": {
+        "enum": [
+          "test_write",
+          "read_only"
+        ],
+        "title": "Effect",
+        "type": "string"
+      },
+      "facts": {
+        "default": [],
+        "items": {
+          "$ref": "#/$defs/Fact"
+        },
+        "maxItems": 8,
+        "title": "Facts",
+        "type": "array"
+      },
+      "prefer": {
+        "default": [],
+        "items": {
+          "$ref": "#/$defs/Preference"
+        },
+        "maxItems": 3,
+        "title": "Prefer",
+        "type": "array"
+      },
+      "objective": {
+        "anyOf": [
+          {
+            "maxLength": 220,
+            "minLength": 3,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9 ,?'-]*$",
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Objective"
+      },
+      "scenario": {
+        "anyOf": [
+          {
+            "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$",
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Scenario"
+      }
+    },
+    "required": [
+      "target",
+      "operation",
+      "effect"
+    ],
+    "title": "Goal",
+    "type": "object"
+  },
+  "Limits": {
+    "additionalProperties": false,
+    "properties": {
+      "seconds": {
+        "default": 12,
+        "exclusiveMinimum": 0,
+        "maximum": 30,
+        "title": "Seconds",
+        "type": "number"
+      },
+      "calls": {
+        "default": 2,
+        "maximum": 2,
+        "minimum": 0,
+        "title": "Calls",
+        "type": "integer"
+      },
+      "transitions": {
+        "default": 10,
+        "maximum": 12,
+        "minimum": 1,
+        "title": "Transitions",
+        "type": "integer"
+      }
+    },
+    "title": "Limits",
+    "type": "object"
+  },
+  "Selection": {
+    "additionalProperties": false,
+    "properties": {
+      "decision": {
+        "enum": [
+          "propose",
+          "clarify",
+          "abstain"
+        ],
+        "title": "Decision",
+        "type": "string"
+      },
+      "ranking": {
+        "items": {
+          "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$",
+          "type": "string"
+        },
+        "maxItems": 8,
+        "title": "Ranking",
+        "type": "array"
+      }
+    },
+    "required": [
+      "decision",
+      "ranking"
+    ],
+    "title": "Selection",
+    "type": "object"
+  },
+  "Proposal": {
+    "additionalProperties": false,
+    "properties": {
+      "version": {
+        "const": "rp.proposal.1",
+        "default": "rp.proposal.1",
+        "title": "Version",
+        "type": "string"
+      },
+      "catalog": {
+        "pattern": "^[a-f0-9]{64}$",
+        "title": "Catalog",
+        "type": "string"
+      },
+      "contract": {
+        "pattern": "^[a-f0-9]{64}$",
+        "title": "Contract",
+        "type": "string"
+      },
+      "goal": {
+        "pattern": "^[a-f0-9]{64}$",
+        "title": "Goal",
+        "type": "string"
+      },
+      "target": {
+        "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$",
+        "title": "Target",
+        "type": "string"
+      },
+      "generation": {
+        "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$",
+        "title": "Generation",
+        "type": "string"
+      },
+      "scenario": {
+        "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$",
+        "title": "Scenario",
+        "type": "string"
+      },
+      "scenario_sha": {
+        "pattern": "^[a-f0-9]{64}$",
+        "title": "Scenario Sha",
+        "type": "string"
+      },
+      "arguments_sha": {
+        "pattern": "^[a-f0-9]{64}$",
+        "title": "Arguments Sha",
+        "type": "string"
+      },
+      "effect": {
+        "enum": [
+          "test_write",
+          "read_only"
+        ],
+        "title": "Effect",
+        "type": "string"
+      }
+    },
+    "required": [
+      "catalog",
+      "contract",
+      "goal",
+      "target",
+      "generation",
+      "scenario",
+      "scenario_sha",
+      "arguments_sha",
+      "effect"
+    ],
+    "title": "Proposal",
+    "type": "object"
+  },
+  "Plan": {
+    "$defs": {
+      "Event": {
+        "additionalProperties": false,
+        "properties": {
+          "phase": {
+            "enum": [
+              "intake",
+              "eligible",
+              "rank",
+              "ask",
+              "validate",
+              "clarify",
+              "review",
+              "stop",
+              "journal",
+              "execute",
+              "assess",
+              "report"
+            ],
+            "title": "Phase",
+            "type": "string"
+          },
+          "code": {
+            "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$",
+            "title": "Code",
+            "type": "string"
+          },
+          "ms": {
+            "minimum": 0,
+            "title": "Ms",
+            "type": "number"
+          }
+        },
+        "required": [
+          "phase",
+          "code",
+          "ms"
+        ],
+        "title": "Event",
+        "type": "object"
+      },
+      "Limits": {
+        "additionalProperties": false,
+        "properties": {
+          "seconds": {
+            "default": 12,
+            "exclusiveMinimum": 0,
+            "maximum": 30,
+            "title": "Seconds",
+            "type": "number"
+          },
+          "calls": {
+            "default": 2,
+            "maximum": 2,
+            "minimum": 0,
+            "title": "Calls",
+            "type": "integer"
+          },
+          "transitions": {
+            "default": 10,
+            "maximum": 12,
+            "minimum": 1,
+            "title": "Transitions",
+            "type": "integer"
+          }
+        },
+        "title": "Limits",
+        "type": "object"
+      },
+      "Proposal": {
+        "additionalProperties": false,
+        "properties": {
+          "version": {
+            "const": "rp.proposal.1",
+            "default": "rp.proposal.1",
+            "title": "Version",
+            "type": "string"
+          },
+          "catalog": {
+            "pattern": "^[a-f0-9]{64}$",
+            "title": "Catalog",
+            "type": "string"
+          },
+          "contract": {
+            "pattern": "^[a-f0-9]{64}$",
+            "title": "Contract",
+            "type": "string"
+          },
+          "goal": {
+            "pattern": "^[a-f0-9]{64}$",
+            "title": "Goal",
+            "type": "string"
+          },
+          "target": {
+            "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$",
+            "title": "Target",
+            "type": "string"
+          },
+          "generation": {
+            "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$",
+            "title": "Generation",
+            "type": "string"
+          },
+          "scenario": {
+            "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$",
+            "title": "Scenario",
+            "type": "string"
+          },
+          "scenario_sha": {
+            "pattern": "^[a-f0-9]{64}$",
+            "title": "Scenario Sha",
+            "type": "string"
+          },
+          "arguments_sha": {
+            "pattern": "^[a-f0-9]{64}$",
+            "title": "Arguments Sha",
+            "type": "string"
+          },
+          "effect": {
+            "enum": [
+              "test_write",
+              "read_only"
+            ],
+            "title": "Effect",
+            "type": "string"
+          }
+        },
+        "required": [
+          "catalog",
+          "contract",
+          "goal",
+          "target",
+          "generation",
+          "scenario",
+          "scenario_sha",
+          "arguments_sha",
+          "effect"
+        ],
+        "title": "Proposal",
+        "type": "object"
+      }
+    },
+    "additionalProperties": false,
+    "properties": {
+      "status": {
+        "enum": [
+          "review",
+          "clarify",
+          "abstain"
+        ],
+        "title": "Status",
+        "type": "string"
+      },
+      "reason": {
+        "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$",
+        "title": "Reason",
+        "type": "string"
+      },
+      "proposal": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/Proposal"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null
+      },
+      "alternatives": {
+        "default": [],
+        "items": {
+          "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$",
+          "type": "string"
+        },
+        "title": "Alternatives",
+        "type": "array"
+      },
+      "question": {
+        "anyOf": [
+          {
+            "maxLength": 2400,
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Question"
+      },
+      "events": {
+        "items": {
+          "$ref": "#/$defs/Event"
+        },
+        "maxItems": 12,
+        "title": "Events",
+        "type": "array"
+      },
+      "elapsed_ms": {
+        "minimum": 0,
+        "title": "Elapsed Ms",
+        "type": "number"
+      },
+      "calls": {
+        "maximum": 2,
+        "minimum": 0,
+        "title": "Calls",
+        "type": "integer"
+      },
+      "tokens": {
+        "anyOf": [
+          {
+            "type": "integer"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "Tokens"
+      },
+      "cost": {
+        "anyOf": [
+          {
+            "type": "number"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "Cost"
+      },
+      "source": {
+        "enum": [
+          "offline",
+          "controlled",
+          "groq"
+        ],
+        "title": "Source",
+        "type": "string"
+      },
+      "clarified": {
+        "default": false,
+        "title": "Clarified",
+        "type": "boolean"
+      },
+      "request": {
+        "pattern": "^[a-f0-9]{64}$",
+        "title": "Request",
+        "type": "string"
+      },
+      "catalog": {
+        "pattern": "^[a-f0-9]{64}$",
+        "title": "Catalog",
+        "type": "string"
+      },
+      "limits": {
+        "$ref": "#/$defs/Limits"
+      }
+    },
+    "required": [
+      "status",
+      "reason",
+      "events",
+      "elapsed_ms",
+      "calls",
+      "tokens",
+      "cost",
+      "source",
+      "request",
+      "catalog",
+      "limits"
+    ],
+    "title": "Plan",
+    "type": "object"
+  },
+  "Outcome": {
+    "$defs": {
+      "Event": {
+        "additionalProperties": false,
+        "properties": {
+          "phase": {
+            "enum": [
+              "intake",
+              "eligible",
+              "rank",
+              "ask",
+              "validate",
+              "clarify",
+              "review",
+              "stop",
+              "journal",
+              "execute",
+              "assess",
+              "report"
+            ],
+            "title": "Phase",
+            "type": "string"
+          },
+          "code": {
+            "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$",
+            "title": "Code",
+            "type": "string"
+          },
+          "ms": {
+            "minimum": 0,
+            "title": "Ms",
+            "type": "number"
+          }
+        },
+        "required": [
+          "phase",
+          "code",
+          "ms"
+        ],
+        "title": "Event",
+        "type": "object"
+      }
+    },
+    "additionalProperties": false,
+    "properties": {
+      "run": {
+        "format": "uuid",
+        "title": "Run",
+        "type": "string"
+      },
+      "historical": {
+        "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$",
+        "title": "Historical",
+        "type": "string"
+      },
+      "reason": {
+        "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$",
+        "title": "Reason",
+        "type": "string"
+      },
+      "dispatch": {
+        "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$",
+        "title": "Dispatch",
+        "type": "string"
+      },
+      "writes": {
+        "anyOf": [
+          {
+            "type": "integer"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "Writes"
+      },
+      "uncertain": {
+        "title": "Uncertain",
+        "type": "boolean"
+      },
+      "original": {
+        "anyOf": [
+          {
+            "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$",
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "Original"
+      },
+      "recovery": {
+        "anyOf": [
+          {
+            "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$",
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "Recovery"
+      },
+      "verified": {
+        "items": {
+          "type": "string"
+        },
+        "title": "Verified",
+        "type": "array"
+      },
+      "discrepancies": {
+        "items": {
+          "type": "string"
+        },
+        "title": "Discrepancies",
+        "type": "array"
+      },
+      "missing": {
+        "items": {
+          "type": "string"
+        },
+        "title": "Missing",
+        "type": "array"
+      },
+      "hypotheses": {
+        "default": [],
+        "maxItems": 0,
+        "minItems": 0,
+        "title": "Hypotheses",
+        "type": "array"
+      },
+      "events": {
+        "items": {
+          "$ref": "#/$defs/Event"
+        },
+        "title": "Events",
+        "type": "array"
+      }
+    },
+    "required": [
+      "run",
+      "historical",
+      "reason",
+      "dispatch",
+      "writes",
+      "uncertain",
+      "original",
+      "recovery",
+      "verified",
+      "discrepancies",
+      "missing",
+      "events"
+    ],
+    "title": "Outcome",
+    "type": "object"
+  }
+}

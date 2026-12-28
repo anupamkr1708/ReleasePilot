@@ -1,0 +1,36 @@
+{
+  "version": "rp.catalog.1",
+  "operation": "accession",
+  "target": "prints",
+  "effect": "test_write",
+  "cards": [
+    {
+      "scenario": "folio-one",
+      "description": "File the coastal landscape print",
+      "facts": [
+        {
+          "name": "ticket",
+          "value": "P-74"
+        },
+        {
+          "name": "fee",
+          "value": 2
+        }
+      ]
+    },
+    {
+      "scenario": "folio-two",
+      "description": "File the mountain landscape print",
+      "facts": [
+        {
+          "name": "ticket",
+          "value": "P-75"
+        },
+        {
+          "name": "fee",
+          "value": 7
+        }
+      ]
+    }
+  ]
+}

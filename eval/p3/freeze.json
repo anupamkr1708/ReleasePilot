@@ -1,0 +1,21 @@
+{
+  "eval/p3/cases.json": "b86d008a702e37d6a15fcc13b47598e97f02ae25c727bd05e2b41f87ff9f9b85",
+  "eval/p3/labels.json": "5323d385d164ca5fa759023c481647e21ff25070c0d1605bca0277740e59e5f9",
+  "eval/p3/places/numbers.json": "fb74c4d9e5ba8e75d84caf580c5ea14822ce2ee2fee531a424a225e9ae5f624d",
+  "eval/p3/places/profile.json": "503e18b20c7a4e0e9c301542afc5ceaccb53ca7a7a7b10622057fc1bc02d1391",
+  "eval/p3/places/scope.json": "ed9643bee9733cce978c9bca1a652adcdc7f53874ca9da4d349b4087001b88e6",
+  "eval/p3/places/studio.json": "2fb10d4a1728ffa5e822138ae1ed2f5544aedea4838afcf8e82923cfb62b656d",
+  "eval/p3/prints/folio-one.json": "d0c1e511a8bf0852a9df3437f7831dd1235612ec41da2e27b7701b930166794e",
+  "eval/p3/prints/folio-two.json": "a37cc1db9f7ae6d8d4dcf6361fdaa4e9566aa74f546c10056e261fff23fa2135",
+  "eval/p3/prints/profile.json": "77508ef0321dbacd500a2270407b0c42923fba008c7bda0d83d1a063857c8a9b",
+  "eval/p3/prints/scope.json": "cf92da0cbbebb56fdf6cb2f346c5caaab9dca2d9cea47c3d46eac2c06ab61af0",
+  "releasepilot/planning/__init__.py": "90a1bab203a327a30fdebd940724687ced0b362ec915415c64b9202c6b6ad643",
+  "releasepilot/planning/__main__.py": "24c1228e8bbeba4f89d46f92b74ceab311c759cdc01e25814f9df00af1ebc54b",
+  "releasepilot/planning/contracts.py": "07637d7066ea635f334288725988f955265826c318be77c3c2a4c6655af811de",
+  "releasepilot/planning/execution.py": "c5c8f5e1fe24a192a60d89688fadfbbee3f40002b9597566337af6d40f7d9bf1",
+  "releasepilot/planning/graph.py": "8a9d48bb4b42084ea01fee572238729158fbc59521bf3cea92b85e0008a1ef1e",
+  "releasepilot/planning/provider.py": "342e66b055b5fa288433104c7333ae486d5bba27bb332f0e4ce631bd7ddbfbbf",
+  "scripts/p3_evaluate.py": "17401fba5f72137f4418e7148c9e6a0b04951983e15f7416edca4b69d75d7771",
+  "scripts/p3_score.py": "5dcf7b1c9ce546e8752944f5b0dd513a1d802245dbd59bea6c61c32dbe7132ca",
+  "tests/test_p22_hosted.py": "c34ee3e210d1557a6ac2da683873bc7f017fccc43b4942a2d40e4f001223d4e0"
+}

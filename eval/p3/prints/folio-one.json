@@ -1,0 +1,94 @@
+{
+  "schema_version": "3",
+  "id": "folio-one",
+  "version": "1",
+  "objective": "File the coastal landscape print",
+  "inputs": {
+    "ticket": "P-74"
+  },
+  "entry": "/",
+  "navigation_effect": "read_only",
+  "correlation": {
+    "query_param": "ref"
+  },
+  "preconditions": [
+    {
+      "id": "unused",
+      "op": "absent",
+      "evidence": "before:ledger"
+    }
+  ],
+  "steps": [
+    {
+      "action": "fill",
+      "effect": "read_only",
+      "target": {
+        "role": "textbox",
+        "name": "Catalog"
+      },
+      "value": "{input.ticket}"
+    },
+    {
+      "action": "click",
+      "effect": "test_write",
+      "target": {
+        "role": "button",
+        "name": "File print"
+      }
+    }
+  ],
+  "mutation": {
+    "path": "/accessions",
+    "payload": {
+      "ticket": "{input.ticket}",
+      "edition": 4,
+      "token": "{correlation_id}"
+    },
+    "identity_fields": {
+      "ticket": "ticket",
+      "edition": "edition"
+    },
+    "proof": {
+      "database": "records.sqlite",
+      "table": "prints",
+      "key": "token",
+      "identity": {
+        "ticket": "{input.ticket}",
+        "edition": 4
+      },
+      "invariants": {
+        "state": "filed"
+      }
+    }
+  },
+  "responses": [
+    {
+      "id": "write",
+      "method": "POST",
+      "path": "/accessions"
+    }
+  ],
+  "assertions": [
+    {
+      "id": "status",
+      "op": "equals",
+      "evidence": "response:write",
+      "pointer": "/status",
+      "expected": 200
+    },
+    {
+      "id": "once",
+      "op": "equals",
+      "evidence": "response:write",
+      "pointer": "/count",
+      "expected": 1
+    },
+    {
+      "id": "state",
+      "op": "equals",
+      "evidence": "ledger",
+      "pointer": "/state",
+      "expected": "filed"
+    }
+  ]
+}

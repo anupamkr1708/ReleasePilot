@@ -20,6 +20,7 @@ releasepilot/docs/HOSTED_BOUNDARY.md
 releasepilot/docs/IMPLEMENTATION_REPORT.md
 releasepilot/docs/P21-CAPABILITIES.md
 releasepilot/docs/P22-HOSTED.md
+releasepilot/docs/P3-PLANNING.md
 releasepilot/docs/SANDBOX_INTERFACE.md
 releasepilot/docs/SETUP.md
 releasepilot/docs/SOURCES.md
@@ -36,6 +37,8 @@ releasepilot/docs/p2-independent.md
 releasepilot/docs/p2-onboarding-template.json
 releasepilot/docs/p2-operations.md
 releasepilot/docs/p2-recovery.md
+releasepilot/docs/p3-inventory.json
+releasepilot/docs/planning-schemas.json
 releasepilot/docs/playwright-tool-schemas.json
 releasepilot/docs/pricing-example.json
 releasepilot/docs/target-schemas.json
@@ -52,6 +55,17 @@ releasepilot/eval/cases.json
 releasepilot/eval/experiment.freeze.json
 releasepilot/eval/experiment.json
 releasepilot/eval/operator-heldout.example.json
+releasepilot/eval/p3/cases.json
+releasepilot/eval/p3/freeze.json
+releasepilot/eval/p3/labels.json
+releasepilot/eval/p3/places/numbers.json
+releasepilot/eval/p3/places/profile.json
+releasepilot/eval/p3/places/scope.json
+releasepilot/eval/p3/places/studio.json
+releasepilot/eval/p3/prints/folio-one.json
+releasepilot/eval/p3/prints/folio-two.json
+releasepilot/eval/p3/prints/profile.json
+releasepilot/eval/p3/prints/scope.json
 releasepilot/fixtures/captured-member.mcp.txt
 releasepilot/fixtures/observations.json
 releasepilot/package-lock.json
@@ -95,6 +109,12 @@ releasepilot/releasepilot/ledger.py
 releasepilot/releasepilot/model.py
 releasepilot/releasepilot/opsclient.py
 releasepilot/releasepilot/outcomes.py
+releasepilot/releasepilot/planning/__init__.py
+releasepilot/releasepilot/planning/__main__.py
+releasepilot/releasepilot/planning/contracts.py
+releasepilot/releasepilot/planning/execution.py
+releasepilot/releasepilot/planning/graph.py
+releasepilot/releasepilot/planning/provider.py
 releasepilot/releasepilot/prompt.py
 releasepilot/releasepilot/publish.py
 releasepilot/releasepilot/reasons.py
@@ -123,6 +143,8 @@ releasepilot/scripts/p1_oracle.py
 releasepilot/scripts/p2_drill.py
 releasepilot/scripts/p2_measure.py
 releasepilot/scripts/p2_onboard.py
+releasepilot/scripts/p3_evaluate.py
+releasepilot/scripts/p3_score.py
 releasepilot/scripts/package_release.py
 releasepilot/scripts/provider_smoke.py
 releasepilot/scripts/qa
@@ -193,6 +215,8 @@ releasepilot/tests/test_p2_measure.py
 releasepilot/tests/test_p2_onboard.py
 releasepilot/tests/test_p2_recovery.py
 releasepilot/tests/test_p2_state.py
+releasepilot/tests/test_p3_execution.py
+releasepilot/tests/test_p3_planning.py
 releasepilot/tests/test_publication.py
 releasepilot/tests/test_recovery.py
 releasepilot/tests/test_release_12.py
