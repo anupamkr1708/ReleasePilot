@@ -21,6 +21,7 @@ releasepilot/docs/IMPLEMENTATION_REPORT.md
 releasepilot/docs/P21-CAPABILITIES.md
 releasepilot/docs/P22-HOSTED.md
 releasepilot/docs/P3-PLANNING.md
+releasepilot/docs/P31-SEMANTIC.md
 releasepilot/docs/SANDBOX_INTERFACE.md
 releasepilot/docs/SETUP.md
 releasepilot/docs/SOURCES.md
@@ -66,6 +67,9 @@ releasepilot/eval/p3/prints/folio-one.json
 releasepilot/eval/p3/prints/folio-two.json
 releasepilot/eval/p3/prints/profile.json
 releasepilot/eval/p3/prints/scope.json
+releasepilot/eval/semantic/freeze.json
+releasepilot/eval/semantic/labels.json
+releasepilot/eval/semantic/manifest.json
 releasepilot/fixtures/captured-member.mcp.txt
 releasepilot/fixtures/observations.json
 releasepilot/package-lock.json
@@ -122,6 +126,9 @@ releasepilot/releasepilot/render.py
 releasepilot/releasepilot/repair.py
 releasepilot/releasepilot/replay.py
 releasepilot/releasepilot/reportcompare.py
+releasepilot/releasepilot/semantic/__init__.py
+releasepilot/releasepilot/semantic/boundary.py
+releasepilot/releasepilot/semantic/ledger.py
 releasepilot/releasepilot/workflow.py
 releasepilot/scripts/acceptance_lib.py
 releasepilot/scripts/backup.sh
@@ -143,6 +150,10 @@ releasepilot/scripts/p1_oracle.py
 releasepilot/scripts/p2_drill.py
 releasepilot/scripts/p2_measure.py
 releasepilot/scripts/p2_onboard.py
+releasepilot/scripts/p31_protocol.py
+releasepilot/scripts/p31_review.py
+releasepilot/scripts/p31_run.py
+releasepilot/scripts/p31_score.py
 releasepilot/scripts/p3_evaluate.py
 releasepilot/scripts/p3_score.py
 releasepilot/scripts/package_release.py
@@ -215,6 +226,9 @@ releasepilot/tests/test_p2_measure.py
 releasepilot/tests/test_p2_onboard.py
 releasepilot/tests/test_p2_recovery.py
 releasepilot/tests/test_p2_state.py
+releasepilot/tests/test_p31_accounting.py
+releasepilot/tests/test_p31_gates.py
+releasepilot/tests/test_p31_protocol.py
 releasepilot/tests/test_p3_execution.py
 releasepilot/tests/test_p3_planning.py
 releasepilot/tests/test_publication.py

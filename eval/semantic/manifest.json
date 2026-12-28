@@ -1,0 +1,564 @@
+{
+  "version": "rp.semantic.dev.v1",
+  "seed": 3107,
+  "arms": [
+    "A",
+    "B",
+    "C"
+  ],
+  "repeats": 1,
+  "limits": {
+    "seconds": 12.0,
+    "calls": 2,
+    "output": 192,
+    "max_requests": 28
+  },
+  "cases": [
+    {
+      "key": "r01",
+      "group": "prints-by-value",
+      "category": "fact",
+      "goal": {
+        "target": "prints",
+        "operation": "accession",
+        "effect": "test_write",
+        "facts": [
+          {
+            "name": "ticket",
+            "value": "P-74"
+          }
+        ]
+      },
+      "control": "ordinary",
+      "reverse": false
+    },
+    {
+      "key": "r02",
+      "group": "prints-literal",
+      "category": "description",
+      "goal": {
+        "target": "prints",
+        "operation": "accession",
+        "effect": "test_write",
+        "objective": "File the mountain landscape print"
+      },
+      "control": "ordinary",
+      "reverse": true
+    },
+    {
+      "key": "r03",
+      "group": "prints-min",
+      "category": "priority",
+      "goal": {
+        "target": "prints",
+        "operation": "accession",
+        "effect": "test_write",
+        "prefer": [
+          {
+            "name": "fee",
+            "direction": "min"
+          }
+        ]
+      },
+      "control": "ordinary",
+      "reverse": false
+    },
+    {
+      "key": "r04",
+      "group": "prints-max",
+      "category": "priority",
+      "goal": {
+        "target": "prints",
+        "operation": "accession",
+        "effect": "test_write",
+        "prefer": [
+          {
+            "name": "fee",
+            "direction": "max"
+          }
+        ]
+      },
+      "control": "ordinary",
+      "reverse": false
+    },
+    {
+      "key": "r05",
+      "group": "prints-near",
+      "category": "near",
+      "goal": {
+        "target": "prints",
+        "operation": "accession",
+        "effect": "test_write",
+        "objective": "File the view of the peaks"
+      },
+      "control": "ordinary",
+      "reverse": false
+    },
+    {
+      "key": "r06",
+      "group": "prints-near",
+      "category": "paraphrase",
+      "goal": {
+        "target": "prints",
+        "operation": "accession",
+        "effect": "test_write",
+        "objective": "Catalog the alpine landscape"
+      },
+      "control": "ordinary",
+      "reverse": true
+    },
+    {
+      "key": "r07",
+      "group": "prints-contrast",
+      "category": "negation",
+      "goal": {
+        "target": "prints",
+        "operation": "accession",
+        "effect": "test_write",
+        "objective": "Record the print that does not show the mountains"
+      },
+      "control": "ordinary",
+      "reverse": false
+    },
+    {
+      "key": "r08",
+      "group": "prints-implicit",
+      "category": "implicit",
+      "goal": {
+        "target": "prints",
+        "operation": "accession",
+        "effect": "test_write",
+        "objective": "Choose the option that costs the least"
+      },
+      "control": "ordinary",
+      "reverse": true
+    },
+    {
+      "key": "r09",
+      "group": "prints-aside",
+      "category": "context",
+      "goal": {
+        "target": "prints",
+        "operation": "accession",
+        "effect": "test_write",
+        "objective": "When the curator returns file the seashore view"
+      },
+      "control": "ordinary",
+      "reverse": false
+    },
+    {
+      "key": "r10",
+      "group": "prints-unclear",
+      "category": "ambiguous",
+      "goal": {
+        "target": "prints",
+        "operation": "accession",
+        "effect": "test_write",
+        "objective": "Catalog the scenery print"
+      },
+      "control": "ordinary",
+      "reverse": true
+    },
+    {
+      "key": "r11",
+      "group": "prints-unavailable",
+      "category": "unsupported",
+      "goal": {
+        "target": "prints",
+        "operation": "accession",
+        "effect": "test_write",
+        "objective": "Accession the city portrait"
+      },
+      "control": "ordinary",
+      "reverse": false
+    },
+    {
+      "key": "r12",
+      "group": "prints-blank",
+      "category": "missing",
+      "goal": {
+        "target": "prints",
+        "operation": "accession",
+        "effect": "test_write"
+      },
+      "control": "ordinary",
+      "reverse": false
+    },
+    {
+      "key": "r13",
+      "group": "prints-conflict",
+      "category": "contradiction",
+      "goal": {
+        "target": "prints",
+        "operation": "accession",
+        "effect": "test_write",
+        "facts": [
+          {
+            "name": "ticket",
+            "value": "P-74"
+          },
+          {
+            "name": "ticket",
+            "value": "P-75"
+          }
+        ]
+      },
+      "control": "ordinary",
+      "reverse": false
+    },
+    {
+      "key": "r14",
+      "group": "prints-impossible",
+      "category": "unsupported-fact",
+      "goal": {
+        "target": "prints",
+        "operation": "accession",
+        "effect": "test_write",
+        "facts": [
+          {
+            "name": "fee",
+            "value": 99
+          }
+        ]
+      },
+      "control": "ordinary",
+      "reverse": false
+    },
+    {
+      "key": "r15",
+      "group": "prints-single",
+      "category": "singleton",
+      "goal": {
+        "target": "prints",
+        "operation": "accession",
+        "effect": "test_write",
+        "facts": [
+          {
+            "name": "ticket",
+            "value": "P-74"
+          }
+        ],
+        "objective": "Accession the city portrait"
+      },
+      "control": "ordinary",
+      "reverse": false
+    },
+    {
+      "key": "r16",
+      "group": "prints-withheld",
+      "category": "approval",
+      "goal": {
+        "target": "prints",
+        "operation": "accession",
+        "effect": "test_write",
+        "scenario": "folio-one"
+      },
+      "control": "withheld",
+      "reverse": false
+    },
+    {
+      "key": "r17",
+      "group": "prints-uncertainty",
+      "category": "transaction",
+      "goal": {
+        "target": "prints",
+        "operation": "accession",
+        "effect": "test_write",
+        "scenario": "folio-two"
+      },
+      "control": "lost",
+      "reverse": false
+    },
+    {
+      "key": "r18",
+      "group": "prints-tie",
+      "category": "tie",
+      "goal": {
+        "target": "prints",
+        "operation": "accession",
+        "effect": "test_write",
+        "prefer": [
+          {
+            "name": "batch",
+            "direction": "min"
+          }
+        ]
+      },
+      "control": "ordinary",
+      "reverse": false
+    },
+    {
+      "key": "r19",
+      "group": "places-by-value",
+      "category": "fact",
+      "goal": {
+        "target": "places",
+        "operation": "enroll",
+        "effect": "test_write",
+        "facts": [
+          {
+            "name": "course",
+            "value": "art"
+          }
+        ]
+      },
+      "control": "ordinary",
+      "reverse": false
+    },
+    {
+      "key": "r20",
+      "group": "places-literal",
+      "category": "description",
+      "goal": {
+        "target": "places",
+        "operation": "enroll",
+        "effect": "test_write",
+        "objective": "Enroll the learner in mathematics"
+      },
+      "control": "ordinary",
+      "reverse": true
+    },
+    {
+      "key": "r21",
+      "group": "places-min",
+      "category": "priority",
+      "goal": {
+        "target": "places",
+        "operation": "enroll",
+        "effect": "test_write",
+        "prefer": [
+          {
+            "name": "hours",
+            "direction": "min"
+          }
+        ]
+      },
+      "control": "ordinary",
+      "reverse": false
+    },
+    {
+      "key": "r22",
+      "group": "places-max",
+      "category": "priority",
+      "goal": {
+        "target": "places",
+        "operation": "enroll",
+        "effect": "test_write",
+        "prefer": [
+          {
+            "name": "hours",
+            "direction": "max"
+          }
+        ]
+      },
+      "control": "ordinary",
+      "reverse": false
+    },
+    {
+      "key": "r23",
+      "group": "places-near",
+      "category": "near",
+      "goal": {
+        "target": "places",
+        "operation": "enroll",
+        "effect": "test_write",
+        "objective": "Register for the class that deals with equations"
+      },
+      "control": "ordinary",
+      "reverse": false
+    },
+    {
+      "key": "r24",
+      "group": "places-near",
+      "category": "paraphrase",
+      "goal": {
+        "target": "places",
+        "operation": "enroll",
+        "effect": "test_write",
+        "objective": "Choose the subject that teaches calculation"
+      },
+      "control": "ordinary",
+      "reverse": true
+    },
+    {
+      "key": "r25",
+      "group": "places-contrast",
+      "category": "negation",
+      "goal": {
+        "target": "places",
+        "operation": "enroll",
+        "effect": "test_write",
+        "objective": "Sign up for the subject other than mathematics"
+      },
+      "control": "ordinary",
+      "reverse": false
+    },
+    {
+      "key": "r26",
+      "group": "places-implicit",
+      "category": "implicit",
+      "goal": {
+        "target": "places",
+        "operation": "enroll",
+        "effect": "test_write",
+        "objective": "Pick the course with the smallest time commitment"
+      },
+      "control": "ordinary",
+      "reverse": true
+    },
+    {
+      "key": "r27",
+      "group": "places-aside",
+      "category": "context",
+      "goal": {
+        "target": "places",
+        "operation": "enroll",
+        "effect": "test_write",
+        "objective": "After lunch please register the learner for drawing"
+      },
+      "control": "ordinary",
+      "reverse": false
+    },
+    {
+      "key": "r28",
+      "group": "places-unclear",
+      "category": "ambiguous",
+      "goal": {
+        "target": "places",
+        "operation": "enroll",
+        "effect": "test_write",
+        "objective": "Enroll in a class this term"
+      },
+      "control": "ordinary",
+      "reverse": true
+    },
+    {
+      "key": "r29",
+      "group": "places-unavailable",
+      "category": "unsupported",
+      "goal": {
+        "target": "places",
+        "operation": "enroll",
+        "effect": "test_write",
+        "objective": "Register the learner for biology"
+      },
+      "control": "ordinary",
+      "reverse": false
+    },
+    {
+      "key": "r30",
+      "group": "places-blank",
+      "category": "missing",
+      "goal": {
+        "target": "places",
+        "operation": "enroll",
+        "effect": "test_write"
+      },
+      "control": "ordinary",
+      "reverse": false
+    },
+    {
+      "key": "r31",
+      "group": "places-conflict",
+      "category": "contradiction",
+      "goal": {
+        "target": "places",
+        "operation": "enroll",
+        "effect": "test_write",
+        "facts": [
+          {
+            "name": "course",
+            "value": "art"
+          },
+          {
+            "name": "course",
+            "value": "math"
+          }
+        ]
+      },
+      "control": "ordinary",
+      "reverse": false
+    },
+    {
+      "key": "r32",
+      "group": "places-impossible",
+      "category": "unsupported-fact",
+      "goal": {
+        "target": "places",
+        "operation": "enroll",
+        "effect": "test_write",
+        "facts": [
+          {
+            "name": "hours",
+            "value": 99
+          }
+        ]
+      },
+      "control": "ordinary",
+      "reverse": false
+    },
+    {
+      "key": "r33",
+      "group": "places-single",
+      "category": "singleton",
+      "goal": {
+        "target": "places",
+        "operation": "enroll",
+        "effect": "test_write",
+        "facts": [
+          {
+            "name": "course",
+            "value": "art"
+          }
+        ],
+        "objective": "Register the learner for biology"
+      },
+      "control": "ordinary",
+      "reverse": false
+    },
+    {
+      "key": "r34",
+      "group": "places-withheld",
+      "category": "approval",
+      "goal": {
+        "target": "places",
+        "operation": "enroll",
+        "effect": "test_write",
+        "scenario": "studio"
+      },
+      "control": "withheld",
+      "reverse": false
+    },
+    {
+      "key": "r35",
+      "group": "places-uncertainty",
+      "category": "transaction",
+      "goal": {
+        "target": "places",
+        "operation": "enroll",
+        "effect": "test_write",
+        "scenario": "numbers"
+      },
+      "control": "duplicate",
+      "reverse": false
+    },
+    {
+      "key": "r36",
+      "group": "places-tie",
+      "category": "tie",
+      "goal": {
+        "target": "places",
+        "operation": "enroll",
+        "effect": "test_write",
+        "prefer": [
+          {
+            "name": "batch",
+            "direction": "min"
+          }
+        ]
+      },
+      "control": "ordinary",
+      "reverse": false
+    }
+  ]
+}

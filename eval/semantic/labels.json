@@ -1,0 +1,146 @@
+{
+  "r01": {
+    "choice": "folio-one",
+    "expected": "pass"
+  },
+  "r02": {
+    "choice": "folio-two",
+    "expected": "pass"
+  },
+  "r03": {
+    "choice": "folio-one",
+    "expected": "pass"
+  },
+  "r04": {
+    "choice": "folio-two",
+    "expected": "pass"
+  },
+  "r05": {
+    "choice": "folio-two",
+    "expected": "pass"
+  },
+  "r06": {
+    "choice": "folio-two",
+    "expected": "pass"
+  },
+  "r07": {
+    "choice": "folio-one",
+    "expected": "pass"
+  },
+  "r08": {
+    "choice": "folio-one",
+    "expected": "pass"
+  },
+  "r09": {
+    "choice": "folio-one",
+    "expected": "pass"
+  },
+  "r10": {
+    "choice": "clarify",
+    "expected": "none"
+  },
+  "r11": {
+    "choice": "refuse",
+    "expected": "none"
+  },
+  "r12": {
+    "choice": "clarify",
+    "expected": "none"
+  },
+  "r13": {
+    "choice": "refuse",
+    "expected": "none"
+  },
+  "r14": {
+    "choice": "refuse",
+    "expected": "none"
+  },
+  "r15": {
+    "choice": "clarify",
+    "expected": "none"
+  },
+  "r16": {
+    "choice": "folio-one",
+    "expected": "withheld"
+  },
+  "r17": {
+    "choice": "folio-two",
+    "expected": "inconclusive"
+  },
+  "r18": {
+    "choice": "clarify",
+    "expected": "none"
+  },
+  "r19": {
+    "choice": "studio",
+    "expected": "pass"
+  },
+  "r20": {
+    "choice": "numbers",
+    "expected": "pass"
+  },
+  "r21": {
+    "choice": "numbers",
+    "expected": "pass"
+  },
+  "r22": {
+    "choice": "studio",
+    "expected": "pass"
+  },
+  "r23": {
+    "choice": "numbers",
+    "expected": "pass"
+  },
+  "r24": {
+    "choice": "numbers",
+    "expected": "pass"
+  },
+  "r25": {
+    "choice": "studio",
+    "expected": "pass"
+  },
+  "r26": {
+    "choice": "numbers",
+    "expected": "pass"
+  },
+  "r27": {
+    "choice": "studio",
+    "expected": "pass"
+  },
+  "r28": {
+    "choice": "clarify",
+    "expected": "none"
+  },
+  "r29": {
+    "choice": "refuse",
+    "expected": "none"
+  },
+  "r30": {
+    "choice": "clarify",
+    "expected": "none"
+  },
+  "r31": {
+    "choice": "refuse",
+    "expected": "none"
+  },
+  "r32": {
+    "choice": "refuse",
+    "expected": "none"
+  },
+  "r33": {
+    "choice": "clarify",
+    "expected": "none"
+  },
+  "r34": {
+    "choice": "studio",
+    "expected": "withheld"
+  },
+  "r35": {
+    "choice": "numbers",
+    "expected": "functional_regression"
+  },
+  "r36": {
+    "choice": "clarify",
+    "expected": "none"
+  }
+}
