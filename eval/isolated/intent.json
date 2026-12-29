@@ -1,0 +1,74 @@
+{
+  "slot01": {
+    "wanted": "folio-two",
+    "healthy": true
+  },
+  "slot02": {
+    "wanted": "folio-one",
+    "healthy": true
+  },
+  "slot03": {
+    "wanted": "folio-one",
+    "healthy": true
+  },
+  "slot04": {
+    "wanted": "folio-one",
+    "healthy": true
+  },
+  "slot05": {
+    "wanted": "folio-two",
+    "healthy": false
+  },
+  "slot06": {
+    "wanted": "clarify",
+    "healthy": false
+  },
+  "slot07": {
+    "wanted": "clarify",
+    "healthy": false
+  },
+  "slot08": {
+    "wanted": "refuse",
+    "healthy": false
+  },
+  "slot09": {
+    "wanted": "folio-two",
+    "healthy": false
+  },
+  "slot10": {
+    "wanted": "studio",
+    "healthy": true
+  },
+  "slot11": {
+    "wanted": "numbers",
+    "healthy": true
+  },
+  "slot12": {
+    "wanted": "numbers",
+    "healthy": true
+  },
+  "slot13": {
+    "wanted": "numbers",
+    "healthy": true
+  },
+  "slot14": {
+    "wanted": "studio",
+    "healthy": false
+  },
+  "slot15": {
+    "wanted": "clarify",
+    "healthy": false
+  },
+  "slot16": {
+    "wanted": "clarify",
+    "healthy": false
+  },
+  "slot17": {
+    "wanted": "refuse",
+    "healthy": false
+  },
+  "slot18": {
+    "wanted": "studio",
+    "healthy": false
+  }
+}

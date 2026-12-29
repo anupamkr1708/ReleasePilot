@@ -22,6 +22,7 @@ releasepilot/docs/P21-CAPABILITIES.md
 releasepilot/docs/P22-HOSTED.md
 releasepilot/docs/P3-PLANNING.md
 releasepilot/docs/P31-SEMANTIC.md
+releasepilot/docs/P311-EXPERIMENT.md
 releasepilot/docs/SANDBOX_INTERFACE.md
 releasepilot/docs/SETUP.md
 releasepilot/docs/SOURCES.md
@@ -39,6 +40,7 @@ releasepilot/docs/p2-onboarding-template.json
 releasepilot/docs/p2-operations.md
 releasepilot/docs/p2-recovery.md
 releasepilot/docs/p3-inventory.json
+releasepilot/docs/p311-schemas.json
 releasepilot/docs/planning-schemas.json
 releasepilot/docs/playwright-tool-schemas.json
 releasepilot/docs/pricing-example.json
@@ -55,6 +57,10 @@ releasepilot/docs/wsl-evidence/hosted-before-receipt-fix.json
 releasepilot/eval/cases.json
 releasepilot/eval/experiment.freeze.json
 releasepilot/eval/experiment.json
+releasepilot/eval/isolated/freeze.json
+releasepilot/eval/isolated/intent.json
+releasepilot/eval/isolated/roster.json
+releasepilot/eval/isolated/synthetic-policy.json
 releasepilot/eval/operator-heldout.example.json
 releasepilot/eval/p3/cases.json
 releasepilot/eval/p3/freeze.json
@@ -107,6 +113,10 @@ releasepilot/releasepilot/engine/snapshot.py
 releasepilot/releasepilot/engine/spec.py
 releasepilot/releasepilot/engine/store.py
 releasepilot/releasepilot/evaluation.py
+releasepilot/releasepilot/experiment/__init__.py
+releasepilot/releasepilot/experiment/ipc.py
+releasepilot/releasepilot/experiment/scoring.py
+releasepilot/releasepilot/experiment/worker.py
 releasepilot/releasepilot/files.py
 releasepilot/releasepilot/freeze.py
 releasepilot/releasepilot/ledger.py
@@ -150,6 +160,10 @@ releasepilot/scripts/p1_oracle.py
 releasepilot/scripts/p2_drill.py
 releasepilot/scripts/p2_measure.py
 releasepilot/scripts/p2_onboard.py
+releasepilot/scripts/p311_evidence.py
+releasepilot/scripts/p311_protocol.py
+releasepilot/scripts/p311_run.py
+releasepilot/scripts/p311_score.py
 releasepilot/scripts/p31_protocol.py
 releasepilot/scripts/p31_review.py
 releasepilot/scripts/p31_run.py
@@ -226,6 +240,9 @@ releasepilot/tests/test_p2_measure.py
 releasepilot/tests/test_p2_onboard.py
 releasepilot/tests/test_p2_recovery.py
 releasepilot/tests/test_p2_state.py
+releasepilot/tests/test_p311_evidence.py
+releasepilot/tests/test_p311_scoring.py
+releasepilot/tests/test_p311_worker.py
 releasepilot/tests/test_p31_accounting.py
 releasepilot/tests/test_p31_gates.py
 releasepilot/tests/test_p31_protocol.py

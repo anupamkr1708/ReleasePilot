@@ -1,0 +1,22 @@
+{
+  "catalogs": {
+    "prints": {
+      "scope": "ff64e46020e089d7a1f9b22e4770d0cf9f9d4b00e1d644d6d50ddbde07ce4a74",
+      "allowed": [
+        "folio-one",
+        "folio-two"
+      ]
+    },
+    "places": {
+      "scope": "11648517bf8ec3cbc92a143c0661ec366e89a5430bd62457f20481f2ed16736b",
+      "allowed": [
+        "numbers",
+        "studio"
+      ]
+    }
+  },
+  "withheld_requests": [
+    "ed5bcb556fa5562d45f0982608bbde3bc52fe3cb0978e4eaf0cecc89f0973662",
+    "d083bc94a6a2e78f5d860f2d3284fd05b8c77d4563c3a0a8a1f89312e9ef4777"
+  ]
+}

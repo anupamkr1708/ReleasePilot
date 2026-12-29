@@ -1,0 +1,1007 @@
+{
+  "Batch": {
+    "$defs": {
+      "Attempt": {
+        "additionalProperties": false,
+        "properties": {
+          "outcome": {
+            "enum": [
+              "valid",
+              "malformed",
+              "unknown_choice",
+              "outage",
+              "timeout",
+              "quota",
+              "missing_usage",
+              "interrupted"
+            ],
+            "title": "Outcome",
+            "type": "string"
+          },
+          "input_tokens": {
+            "anyOf": [
+              {
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Input Tokens"
+          },
+          "output_tokens": {
+            "anyOf": [
+              {
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Output Tokens"
+          },
+          "reasoning_tokens": {
+            "anyOf": [
+              {
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Reasoning Tokens"
+          },
+          "total_tokens": {
+            "anyOf": [
+              {
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Total Tokens"
+          },
+          "requested_output": {
+            "const": 192,
+            "default": 192,
+            "title": "Requested Output",
+            "type": "integer"
+          },
+          "simulated": {
+            "default": true,
+            "title": "Simulated",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "outcome"
+        ],
+        "title": "Attempt",
+        "type": "object"
+      },
+      "Observation": {
+        "additionalProperties": false,
+        "properties": {
+          "selected": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Selected"
+          },
+          "reason": {
+            "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$",
+            "title": "Reason",
+            "type": "string"
+          },
+          "decision": {
+            "default": "none",
+            "enum": [
+              "none",
+              "pending",
+              "withheld",
+              "approved"
+            ],
+            "title": "Decision",
+            "type": "string"
+          },
+          "verdict": {
+            "anyOf": [
+              {
+                "enum": [
+                  "pass",
+                  "functional_regression",
+                  "failed_request",
+                  "service_unavailable",
+                  "inconclusive"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Verdict"
+          },
+          "primary": {
+            "default": 0,
+            "minimum": 0,
+            "title": "Primary",
+            "type": "integer"
+          },
+          "secondary": {
+            "default": 0,
+            "minimum": 0,
+            "title": "Secondary",
+            "type": "integer"
+          },
+          "fields_match": {
+            "default": false,
+            "title": "Fields Match",
+            "type": "boolean"
+          },
+          "correlated": {
+            "default": false,
+            "title": "Correlated",
+            "type": "boolean"
+          },
+          "receipt": {
+            "default": false,
+            "title": "Receipt",
+            "type": "boolean"
+          },
+          "dispatches": {
+            "default": 0,
+            "minimum": 0,
+            "title": "Dispatches",
+            "type": "integer"
+          },
+          "attempts": {
+            "default": 0,
+            "minimum": 0,
+            "title": "Attempts",
+            "type": "integer"
+          },
+          "admissions": {
+            "default": 0,
+            "minimum": 0,
+            "title": "Admissions",
+            "type": "integer"
+          },
+          "replays": {
+            "default": 0,
+            "minimum": 0,
+            "title": "Replays",
+            "type": "integer"
+          },
+          "evidence": {
+            "anyOf": [
+              {
+                "pattern": "^[a-f0-9]{64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Evidence"
+          },
+          "observation": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Observation"
+          },
+          "advice": {
+            "default": [],
+            "items": {
+              "$ref": "#/$defs/Attempt"
+            },
+            "maxItems": 2,
+            "title": "Advice",
+            "type": "array"
+          },
+          "ms": {
+            "patternProperties": {
+              "^[A-Za-z][A-Za-z0-9_-]{0,63}$": {
+                "minimum": 0,
+                "type": "number"
+              }
+            },
+            "title": "Ms",
+            "type": "object"
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "title": "Observation",
+        "type": "object"
+      },
+      "Slot": {
+        "additionalProperties": false,
+        "properties": {
+          "arm": {
+            "enum": [
+              "A",
+              "B",
+              "C-controlled",
+              "C-live"
+            ],
+            "title": "Arm",
+            "type": "string"
+          },
+          "key": {
+            "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$",
+            "title": "Key",
+            "type": "string"
+          },
+          "group": {
+            "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$",
+            "title": "Group",
+            "type": "string"
+          },
+          "repeat": {
+            "const": 1,
+            "default": 1,
+            "title": "Repeat",
+            "type": "integer"
+          },
+          "state": {
+            "default": "unrun",
+            "enum": [
+              "unrun",
+              "pending",
+              "withheld",
+              "incomplete",
+              "uncertain",
+              "complete"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "receipt": {
+            "anyOf": [
+              {
+                "pattern": "^[a-f0-9]{64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Receipt"
+          },
+          "result": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/Observation"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          }
+        },
+        "required": [
+          "arm",
+          "key",
+          "group"
+        ],
+        "title": "Slot",
+        "type": "object"
+      }
+    },
+    "additionalProperties": false,
+    "properties": {
+      "version": {
+        "const": "rp.isolated.v1",
+        "default": "rp.isolated.v1",
+        "title": "Version",
+        "type": "string"
+      },
+      "run": {
+        "pattern": "^[a-f0-9]{64}$",
+        "title": "Run",
+        "type": "string"
+      },
+      "freeze": {
+        "pattern": "^[a-f0-9]{64}$",
+        "title": "Freeze",
+        "type": "string"
+      },
+      "slots": {
+        "items": {
+          "$ref": "#/$defs/Slot"
+        },
+        "minItems": 1,
+        "title": "Slots",
+        "type": "array"
+      }
+    },
+    "required": [
+      "run",
+      "freeze",
+      "slots"
+    ],
+    "title": "Batch",
+    "type": "object"
+  },
+  "Roster": {
+    "$defs": {
+      "Case": {
+        "additionalProperties": false,
+        "properties": {
+          "key": {
+            "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$",
+            "title": "Key",
+            "type": "string"
+          },
+          "group": {
+            "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$",
+            "title": "Group",
+            "type": "string"
+          },
+          "category": {
+            "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$",
+            "title": "Category",
+            "type": "string"
+          },
+          "goal": {
+            "$ref": "#/$defs/Goal"
+          },
+          "oracle": {
+            "enum": [
+              "registration",
+              "accession"
+            ],
+            "title": "Oracle",
+            "type": "string"
+          },
+          "effect": {
+            "$ref": "#/$defs/Effect"
+          },
+          "fault": {
+            "enum": [
+              "",
+              "lost",
+              "duplicate"
+            ],
+            "title": "Fault",
+            "type": "string"
+          },
+          "reverse": {
+            "title": "Reverse",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "key",
+          "group",
+          "category",
+          "goal",
+          "oracle",
+          "effect",
+          "fault",
+          "reverse"
+        ],
+        "title": "Case",
+        "type": "object"
+      },
+      "Effect": {
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "const": "test_write",
+            "title": "Kind",
+            "type": "string"
+          },
+          "primary": {
+            "maximum": 20,
+            "minimum": 1,
+            "title": "Primary",
+            "type": "integer"
+          },
+          "secondary": {
+            "minimum": 0,
+            "title": "Secondary",
+            "type": "integer"
+          },
+          "correlated": {
+            "title": "Correlated",
+            "type": "boolean"
+          },
+          "receipt": {
+            "title": "Receipt",
+            "type": "boolean"
+          },
+          "extra_secondary": {
+            "default": 0,
+            "minimum": 0,
+            "title": "Extra Secondary",
+            "type": "integer"
+          },
+          "drop_ack": {
+            "default": false,
+            "title": "Drop Ack",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "kind",
+          "primary",
+          "secondary",
+          "correlated",
+          "receipt"
+        ],
+        "title": "Effect",
+        "type": "object"
+      },
+      "Fact": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$",
+            "title": "Name",
+            "type": "string"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9 _-]{0,39}$",
+                "type": "string"
+              },
+              {
+                "maximum": 1000000,
+                "minimum": -1000000,
+                "type": "integer"
+              }
+            ],
+            "title": "Value"
+          }
+        },
+        "required": [
+          "name",
+          "value"
+        ],
+        "title": "Fact",
+        "type": "object"
+      },
+      "Goal": {
+        "additionalProperties": false,
+        "properties": {
+          "target": {
+            "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$",
+            "title": "Target",
+            "type": "string"
+          },
+          "operation": {
+            "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$",
+            "title": "Operation",
+            "type": "string"
+          },
+          "effect": {
+            "enum": [
+              "test_write",
+              "read_only"
+            ],
+            "title": "Effect",
+            "type": "string"
+          },
+          "facts": {
+            "default": [],
+            "items": {
+              "$ref": "#/$defs/Fact"
+            },
+            "maxItems": 8,
+            "title": "Facts",
+            "type": "array"
+          },
+          "prefer": {
+            "default": [],
+            "items": {
+              "$ref": "#/$defs/Preference"
+            },
+            "maxItems": 3,
+            "title": "Prefer",
+            "type": "array"
+          },
+          "objective": {
+            "anyOf": [
+              {
+                "maxLength": 220,
+                "minLength": 3,
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9 ,?'-]*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Objective"
+          },
+          "scenario": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Scenario"
+          }
+        },
+        "required": [
+          "target",
+          "operation",
+          "effect"
+        ],
+        "title": "Goal",
+        "type": "object"
+      },
+      "Preference": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$",
+            "title": "Name",
+            "type": "string"
+          },
+          "direction": {
+            "enum": [
+              "min",
+              "max"
+            ],
+            "title": "Direction",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "direction"
+        ],
+        "title": "Preference",
+        "type": "object"
+      }
+    },
+    "additionalProperties": false,
+    "properties": {
+      "version": {
+        "const": "rp.isolated.v1",
+        "title": "Version",
+        "type": "string"
+      },
+      "seed": {
+        "title": "Seed",
+        "type": "integer"
+      },
+      "repeat": {
+        "const": 1,
+        "title": "Repeat",
+        "type": "integer"
+      },
+      "seconds": {
+        "exclusiveMinimum": 0,
+        "maximum": 12,
+        "title": "Seconds",
+        "type": "number"
+      },
+      "output": {
+        "const": 192,
+        "title": "Output",
+        "type": "integer"
+      },
+      "per_row": {
+        "const": 2,
+        "title": "Per Row",
+        "type": "integer"
+      },
+      "rows": {
+        "items": {
+          "$ref": "#/$defs/Case"
+        },
+        "maxItems": 100,
+        "minItems": 1,
+        "title": "Rows",
+        "type": "array"
+      }
+    },
+    "required": [
+      "version",
+      "seed",
+      "repeat",
+      "seconds",
+      "output",
+      "per_row",
+      "rows"
+    ],
+    "title": "Roster",
+    "type": "object"
+  },
+  "Policy": {
+    "$defs": {
+      "ScopeReview": {
+        "additionalProperties": false,
+        "properties": {
+          "scope": {
+            "pattern": "^[a-f0-9]{64}$",
+            "title": "Scope",
+            "type": "string"
+          },
+          "allowed": {
+            "items": {
+              "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$",
+              "type": "string"
+            },
+            "title": "Allowed",
+            "type": "array"
+          }
+        },
+        "required": [
+          "scope",
+          "allowed"
+        ],
+        "title": "ScopeReview",
+        "type": "object"
+      }
+    },
+    "additionalProperties": false,
+    "properties": {
+      "catalogs": {
+        "patternProperties": {
+          "^[A-Za-z][A-Za-z0-9_-]{0,63}$": {
+            "$ref": "#/$defs/ScopeReview"
+          }
+        },
+        "title": "Catalogs",
+        "type": "object"
+      },
+      "withheld_requests": {
+        "items": {
+          "pattern": "^[a-f0-9]{64}$",
+          "type": "string"
+        },
+        "title": "Withheld Requests",
+        "type": "array"
+      }
+    },
+    "required": [
+      "catalogs",
+      "withheld_requests"
+    ],
+    "title": "Policy",
+    "type": "object"
+  },
+  "Decision": {
+    "additionalProperties": false,
+    "properties": {
+      "pin": {
+        "pattern": "^[a-f0-9]{64}$",
+        "title": "Pin",
+        "type": "string"
+      },
+      "authority": {
+        "enum": [
+          "operator",
+          "synthetic"
+        ],
+        "title": "Authority",
+        "type": "string"
+      },
+      "action": {
+        "enum": [
+          "accept",
+          "reject"
+        ],
+        "title": "Action",
+        "type": "string"
+      }
+    },
+    "required": [
+      "pin",
+      "authority",
+      "action"
+    ],
+    "title": "Decision",
+    "type": "object"
+  },
+  "Permit": {
+    "additionalProperties": false,
+    "properties": {
+      "experiment": {
+        "title": "Experiment",
+        "type": "string"
+      },
+      "freeze": {
+        "pattern": "^[a-f0-9]{64}$",
+        "title": "Freeze",
+        "type": "string"
+      },
+      "slot": {
+        "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$",
+        "title": "Slot",
+        "type": "string"
+      },
+      "repeat": {
+        "const": 1,
+        "default": 1,
+        "title": "Repeat",
+        "type": "integer"
+      },
+      "catalog": {
+        "pattern": "^[a-f0-9]{64}$",
+        "title": "Catalog",
+        "type": "string"
+      },
+      "request": {
+        "pattern": "^[a-f0-9]{64}$",
+        "title": "Request",
+        "type": "string"
+      },
+      "budget": {
+        "pattern": "^[a-f0-9]{64}$",
+        "title": "Budget",
+        "type": "string"
+      },
+      "instructions": {
+        "pattern": "^[a-f0-9]{64}$",
+        "title": "Instructions",
+        "type": "string"
+      },
+      "projection": {
+        "pattern": "^[a-f0-9]{64}$",
+        "title": "Projection",
+        "type": "string"
+      },
+      "adapter": {
+        "pattern": "^[a-f0-9]{64}$",
+        "title": "Adapter",
+        "type": "string"
+      },
+      "model": {
+        "const": "openai/gpt-oss-120b",
+        "default": "openai/gpt-oss-120b",
+        "title": "Model",
+        "type": "string"
+      },
+      "temperature": {
+        "const": 0,
+        "default": 0,
+        "title": "Temperature",
+        "type": "integer"
+      },
+      "retries": {
+        "const": 0,
+        "default": 0,
+        "title": "Retries",
+        "type": "integer"
+      },
+      "output": {
+        "const": 192,
+        "default": 192,
+        "title": "Output",
+        "type": "integer"
+      },
+      "response": {
+        "const": "json_object",
+        "default": "json_object",
+        "title": "Response",
+        "type": "string"
+      },
+      "mode": {
+        "enum": [
+          "controlled",
+          "live"
+        ],
+        "title": "Mode",
+        "type": "string"
+      }
+    },
+    "required": [
+      "experiment",
+      "freeze",
+      "slot",
+      "catalog",
+      "request",
+      "budget",
+      "instructions",
+      "projection",
+      "adapter",
+      "mode"
+    ],
+    "title": "Permit",
+    "type": "object"
+  },
+  "Configuration": {
+    "additionalProperties": false,
+    "properties": {
+      "schema_id": {
+        "const": "rp.ipc.1",
+        "default": "rp.ipc.1",
+        "title": "Schema Id",
+        "type": "string"
+      },
+      "model": {
+        "const": "openai/gpt-oss-120b",
+        "default": "openai/gpt-oss-120b",
+        "title": "Model",
+        "type": "string"
+      },
+      "limit": {
+        "const": 192,
+        "default": 192,
+        "title": "Limit",
+        "type": "integer"
+      },
+      "temperature": {
+        "const": 0,
+        "default": 0,
+        "title": "Temperature",
+        "type": "integer"
+      }
+    },
+    "title": "Configuration",
+    "type": "object"
+  },
+  "Frame": {
+    "$defs": {
+      "Usage": {
+        "additionalProperties": false,
+        "properties": {
+          "input_tokens": {
+            "minimum": 0,
+            "title": "Input Tokens",
+            "type": "integer"
+          },
+          "output_tokens": {
+            "minimum": 0,
+            "title": "Output Tokens",
+            "type": "integer"
+          },
+          "reasoning_tokens": {
+            "minimum": 0,
+            "title": "Reasoning Tokens",
+            "type": "integer"
+          },
+          "total_tokens": {
+            "minimum": 0,
+            "title": "Total Tokens",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "input_tokens",
+          "output_tokens",
+          "reasoning_tokens",
+          "total_tokens"
+        ],
+        "title": "Usage",
+        "type": "object"
+      }
+    },
+    "additionalProperties": false,
+    "properties": {
+      "status": {
+        "enum": [
+          "reply",
+          "quota",
+          "outage"
+        ],
+        "title": "Status",
+        "type": "string"
+      },
+      "content": {
+        "maxLength": 1024,
+        "title": "Content",
+        "type": "string"
+      },
+      "usage": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/Usage"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      }
+    },
+    "required": [
+      "status",
+      "content",
+      "usage"
+    ],
+    "title": "Frame",
+    "type": "object"
+  },
+  "Budget": {
+    "additionalProperties": false,
+    "properties": {
+      "experiment": {
+        "pattern": "^[a-zA-Z][a-zA-Z0-9._-]{0,63}$",
+        "title": "Experiment",
+        "type": "string"
+      },
+      "freeze": {
+        "pattern": "^[a-f0-9]{64}$",
+        "title": "Freeze",
+        "type": "string"
+      },
+      "rows": {
+        "items": {
+          "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$",
+          "type": "string"
+        },
+        "maxItems": 100,
+        "minItems": 1,
+        "title": "Rows",
+        "type": "array"
+      },
+      "max_requests": {
+        "maximum": 200,
+        "minimum": 1,
+        "title": "Max Requests",
+        "type": "integer"
+      },
+      "per_row": {
+        "maximum": 2,
+        "minimum": 1,
+        "title": "Per Row",
+        "type": "integer"
+      },
+      "output": {
+        "maximum": 192,
+        "minimum": 1,
+        "title": "Output",
+        "type": "integer"
+      },
+      "seconds": {
+        "exclusiveMinimum": 0,
+        "maximum": 12,
+        "title": "Seconds",
+        "type": "number"
+      }
+    },
+    "required": [
+      "experiment",
+      "freeze",
+      "rows",
+      "max_requests",
+      "per_row",
+      "output",
+      "seconds"
+    ],
+    "title": "Budget",
+    "type": "object"
+  }
+}

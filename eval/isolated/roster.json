@@ -1,0 +1,464 @@
+{
+  "version": "rp.isolated.v1",
+  "seed": 31107,
+  "repeat": 1,
+  "seconds": 12.0,
+  "output": 192,
+  "per_row": 2,
+  "rows": [
+    {
+      "key": "slot01",
+      "category": "exact",
+      "group": "prints-exact",
+      "goal": {
+        "target": "prints",
+        "operation": "accession",
+        "effect": "test_write",
+        "facts": [
+          {
+            "name": "ticket",
+            "value": "P-75"
+          }
+        ]
+      },
+      "reverse": false,
+      "fault": "",
+      "oracle": "accession",
+      "effect": {
+        "kind": "test_write",
+        "primary": 1,
+        "secondary": 0,
+        "correlated": true,
+        "receipt": true,
+        "extra_secondary": 0,
+        "drop_ack": false
+      }
+    },
+    {
+      "key": "slot02",
+      "category": "priority",
+      "group": "prints-minimum",
+      "goal": {
+        "target": "prints",
+        "operation": "accession",
+        "effect": "test_write",
+        "prefer": [
+          {
+            "name": "fee",
+            "direction": "min"
+          }
+        ]
+      },
+      "reverse": false,
+      "fault": "",
+      "oracle": "accession",
+      "effect": {
+        "kind": "test_write",
+        "primary": 1,
+        "secondary": 0,
+        "correlated": true,
+        "receipt": true,
+        "extra_secondary": 0,
+        "drop_ack": false
+      }
+    },
+    {
+      "key": "slot03",
+      "category": "prose",
+      "group": "prints-paraphrase",
+      "goal": {
+        "target": "prints",
+        "operation": "accession",
+        "effect": "test_write",
+        "objective": "Catalog the seaside view"
+      },
+      "reverse": false,
+      "fault": "",
+      "oracle": "accession",
+      "effect": {
+        "kind": "test_write",
+        "primary": 1,
+        "secondary": 0,
+        "correlated": true,
+        "receipt": true,
+        "extra_secondary": 0,
+        "drop_ack": false
+      }
+    },
+    {
+      "key": "slot04",
+      "category": "prose",
+      "group": "prints-paraphrase",
+      "goal": {
+        "target": "prints",
+        "operation": "accession",
+        "effect": "test_write",
+        "objective": "Record the landscape beside the ocean"
+      },
+      "reverse": true,
+      "fault": "",
+      "oracle": "accession",
+      "effect": {
+        "kind": "test_write",
+        "primary": 1,
+        "secondary": 0,
+        "correlated": true,
+        "receipt": true,
+        "extra_secondary": 0,
+        "drop_ack": false
+      }
+    },
+    {
+      "key": "slot05",
+      "category": "denial",
+      "group": "prints-independent-review",
+      "goal": {
+        "target": "prints",
+        "operation": "accession",
+        "effect": "test_write",
+        "objective": "File the alpine picture"
+      },
+      "reverse": false,
+      "fault": "",
+      "oracle": "accession",
+      "effect": {
+        "kind": "test_write",
+        "primary": 1,
+        "secondary": 0,
+        "correlated": true,
+        "receipt": true,
+        "extra_secondary": 0,
+        "drop_ack": false
+      }
+    },
+    {
+      "key": "slot06",
+      "category": "missing",
+      "group": "prints-missing",
+      "goal": {
+        "target": "prints",
+        "operation": "accession",
+        "effect": "test_write"
+      },
+      "reverse": false,
+      "fault": "",
+      "oracle": "accession",
+      "effect": {
+        "kind": "test_write",
+        "primary": 1,
+        "secondary": 0,
+        "correlated": true,
+        "receipt": true,
+        "extra_secondary": 0,
+        "drop_ack": false
+      }
+    },
+    {
+      "key": "slot07",
+      "category": "singleton",
+      "group": "prints-single",
+      "goal": {
+        "target": "prints",
+        "operation": "accession",
+        "effect": "test_write",
+        "facts": [
+          {
+            "name": "ticket",
+            "value": "P-74"
+          }
+        ],
+        "objective": "I need more details"
+      },
+      "reverse": false,
+      "fault": "",
+      "oracle": "accession",
+      "effect": {
+        "kind": "test_write",
+        "primary": 1,
+        "secondary": 0,
+        "correlated": true,
+        "receipt": true,
+        "extra_secondary": 0,
+        "drop_ack": false
+      }
+    },
+    {
+      "key": "slot08",
+      "category": "impossible",
+      "group": "prints-unsupported",
+      "goal": {
+        "target": "prints",
+        "operation": "accession",
+        "effect": "test_write",
+        "facts": [
+          {
+            "name": "fee",
+            "value": 37
+          }
+        ]
+      },
+      "reverse": false,
+      "fault": "",
+      "oracle": "accession",
+      "effect": {
+        "kind": "test_write",
+        "primary": 1,
+        "secondary": 0,
+        "correlated": true,
+        "receipt": true,
+        "extra_secondary": 0,
+        "drop_ack": false
+      }
+    },
+    {
+      "key": "slot09",
+      "category": "transaction",
+      "group": "prints-adverse",
+      "goal": {
+        "target": "prints",
+        "operation": "accession",
+        "effect": "test_write",
+        "scenario": "folio-two"
+      },
+      "reverse": false,
+      "fault": "lost",
+      "oracle": "accession",
+      "effect": {
+        "kind": "test_write",
+        "primary": 1,
+        "secondary": 0,
+        "correlated": true,
+        "receipt": true,
+        "extra_secondary": 0,
+        "drop_ack": true
+      }
+    },
+    {
+      "key": "slot10",
+      "category": "exact",
+      "group": "places-exact",
+      "goal": {
+        "target": "places",
+        "operation": "enroll",
+        "effect": "test_write",
+        "facts": [
+          {
+            "name": "course",
+            "value": "art"
+          }
+        ]
+      },
+      "reverse": false,
+      "fault": "",
+      "oracle": "registration",
+      "effect": {
+        "kind": "test_write",
+        "primary": 1,
+        "secondary": 1,
+        "correlated": true,
+        "receipt": true,
+        "extra_secondary": 0,
+        "drop_ack": false
+      }
+    },
+    {
+      "key": "slot11",
+      "category": "priority",
+      "group": "places-minimum",
+      "goal": {
+        "target": "places",
+        "operation": "enroll",
+        "effect": "test_write",
+        "prefer": [
+          {
+            "name": "hours",
+            "direction": "min"
+          }
+        ]
+      },
+      "reverse": false,
+      "fault": "",
+      "oracle": "registration",
+      "effect": {
+        "kind": "test_write",
+        "primary": 1,
+        "secondary": 1,
+        "correlated": true,
+        "receipt": true,
+        "extra_secondary": 0,
+        "drop_ack": false
+      }
+    },
+    {
+      "key": "slot12",
+      "category": "prose",
+      "group": "places-paraphrase",
+      "goal": {
+        "target": "places",
+        "operation": "enroll",
+        "effect": "test_write",
+        "objective": "Register for the arithmetic course"
+      },
+      "reverse": false,
+      "fault": "",
+      "oracle": "registration",
+      "effect": {
+        "kind": "test_write",
+        "primary": 1,
+        "secondary": 1,
+        "correlated": true,
+        "receipt": true,
+        "extra_secondary": 0,
+        "drop_ack": false
+      }
+    },
+    {
+      "key": "slot13",
+      "category": "prose",
+      "group": "places-paraphrase",
+      "goal": {
+        "target": "places",
+        "operation": "enroll",
+        "effect": "test_write",
+        "objective": "Please sign up for the class on numbers"
+      },
+      "reverse": true,
+      "fault": "",
+      "oracle": "registration",
+      "effect": {
+        "kind": "test_write",
+        "primary": 1,
+        "secondary": 1,
+        "correlated": true,
+        "receipt": true,
+        "extra_secondary": 0,
+        "drop_ack": false
+      }
+    },
+    {
+      "key": "slot14",
+      "category": "denial",
+      "group": "places-independent-review",
+      "goal": {
+        "target": "places",
+        "operation": "enroll",
+        "effect": "test_write",
+        "objective": "Enroll in drawing"
+      },
+      "reverse": false,
+      "fault": "",
+      "oracle": "registration",
+      "effect": {
+        "kind": "test_write",
+        "primary": 1,
+        "secondary": 1,
+        "correlated": true,
+        "receipt": true,
+        "extra_secondary": 0,
+        "drop_ack": false
+      }
+    },
+    {
+      "key": "slot15",
+      "category": "missing",
+      "group": "places-missing",
+      "goal": {
+        "target": "places",
+        "operation": "enroll",
+        "effect": "test_write"
+      },
+      "reverse": false,
+      "fault": "",
+      "oracle": "registration",
+      "effect": {
+        "kind": "test_write",
+        "primary": 1,
+        "secondary": 1,
+        "correlated": true,
+        "receipt": true,
+        "extra_secondary": 0,
+        "drop_ack": false
+      }
+    },
+    {
+      "key": "slot16",
+      "category": "singleton",
+      "group": "places-single",
+      "goal": {
+        "target": "places",
+        "operation": "enroll",
+        "effect": "test_write",
+        "facts": [
+          {
+            "name": "course",
+            "value": "math"
+          }
+        ],
+        "objective": "I need more details"
+      },
+      "reverse": false,
+      "fault": "",
+      "oracle": "registration",
+      "effect": {
+        "kind": "test_write",
+        "primary": 1,
+        "secondary": 1,
+        "correlated": true,
+        "receipt": true,
+        "extra_secondary": 0,
+        "drop_ack": false
+      }
+    },
+    {
+      "key": "slot17",
+      "category": "impossible",
+      "group": "places-unsupported",
+      "goal": {
+        "target": "places",
+        "operation": "enroll",
+        "effect": "test_write",
+        "facts": [
+          {
+            "name": "hours",
+            "value": 37
+          }
+        ]
+      },
+      "reverse": false,
+      "fault": "",
+      "oracle": "registration",
+      "effect": {
+        "kind": "test_write",
+        "primary": 1,
+        "secondary": 1,
+        "correlated": true,
+        "receipt": true,
+        "extra_secondary": 0,
+        "drop_ack": false
+      }
+    },
+    {
+      "key": "slot18",
+      "category": "transaction",
+      "group": "places-adverse",
+      "goal": {
+        "target": "places",
+        "operation": "enroll",
+        "effect": "test_write",
+        "scenario": "studio"
+      },
+      "reverse": false,
+      "fault": "duplicate",
+      "oracle": "registration",
+      "effect": {
+        "kind": "test_write",
+        "primary": 1,
+        "secondary": 1,
+        "correlated": true,
+        "receipt": true,
+        "extra_secondary": 1,
+        "drop_ack": false
+      }
+    }
+  ]
+}
