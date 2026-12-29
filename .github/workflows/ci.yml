@@ -96,14 +96,36 @@ jobs:
           uv sync --locked
           npm ci --ignore-scripts --no-audit --no-fund
           node_modules/.bin/playwright install chromium
+      - name: Prepare unprivileged browser launcher
+        run: |
+          cat > "$RUNNER_TEMP/qa.sh" <<'QA'
+          set -euo pipefail
+          test "$(id -u)" -ne 0
+          # Follow scripts/qa. Drop supplementary groups before running any QA code.
+          keep=("HOME=$HOME" "PATH=$PATH" "RUNNER_TEMP=$RUNNER_TEMP" "CI=true" "RP_REQUIRE_BROWSER=1")
+          for key in UV_CACHE_DIR npm_config_cache PLAYWRIGHT_BROWSERS_PATH RP_STATE TMPDIR LANG; do
+            if [[ -v $key ]]; then keep+=("$key=${!key}"); fi
+          done
+          exec sudo -n /usr/bin/setpriv --reuid="$(id -u)" --regid="$(id -g)" \
+            --clear-groups --no-new-privs /usr/bin/env -i "${keep[@]}" \
+            /bin/bash -euo pipefail -c '
+              if [[ $(id -u) == 0 || -w /var/run/docker.sock ]]; then
+                echo "QA must be non-root and unable to write the Docker socket" >&2
+                exit 1
+              fi
+              exec "$@"
+            ' qa "$@"
+          QA
+          bash -n "$RUNNER_TEMP/qa.sh"
+          bash "$RUNNER_TEMP/qa.sh" .venv/bin/python -c 'import os; print("QA uid", os.getuid(), "groups", os.getgroups(), "socket writable", os.access("/var/run/docker.sock", os.W_OK))'
       - name: Tests and coverage with a browser required
         env:
           RP_REQUIRE_BROWSER: "1"
-        run: uv run pytest -q --cov=releasepilot --cov-branch --cov-report=term --cov-fail-under=85
+        run: bash "$RUNNER_TEMP/qa.sh" .venv/bin/python -m pytest -q --cov=releasepilot --cov-branch --cov-report=term --cov-fail-under=85
       - name: Verify frozen evaluation and schema
         run: |
-          .venv/bin/python -c 'from releasepilot.freeze import check; assert check()["status"]=="frozen"'
-          .venv/bin/python -c 'import json; from releasepilot.engine.spec import json_schemas; assert json.load(open("docs/target-schemas.json"))==json_schemas()'
+          bash "$RUNNER_TEMP/qa.sh" .venv/bin/python -c 'from releasepilot.freeze import check; assert check()["status"]=="frozen"'
+          bash "$RUNNER_TEMP/qa.sh" .venv/bin/python -c 'import json; from releasepilot.engine.spec import json_schemas; assert json.load(open("docs/target-schemas.json"))==json_schemas()'
       - name: Private lifecycle matrices and clean source handoff
         run: |
           umask 077
@@ -112,7 +134,7 @@ jobs:
             local d="$root/$1"
             shift
             mkdir -p "$d/state" "$d/tmp"
-            RP_STATE="$d/state" TMPDIR="$d/tmp" .venv/bin/python "$@"
+            RP_STATE="$d/state" TMPDIR="$d/tmp" bash "$RUNNER_TEMP/qa.sh" .venv/bin/python "$@"
           }
           tier p0 -m scripts.evaluate_p0 --out "$root/p0-matrix"
           tier broad scripts/evaluate_targets.py run --out "$root/rows.jsonl"
