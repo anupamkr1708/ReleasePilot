@@ -118,6 +118,49 @@ jobs:
           QA
           bash -n "$RUNNER_TEMP/qa.sh"
           bash "$RUNNER_TEMP/qa.sh" .venv/bin/python -c 'import os; print("QA uid", os.getuid(), "groups", os.getgroups(), "socket writable", os.access("/var/run/docker.sock", os.W_OK))'
+      - name: Check sandboxed Chromium under the QA identity
+        shell: bash
+        run: |
+          set -euo pipefail
+          qa="$RUNNER_TEMP/qa.sh"
+          probe() {
+            bash "$qa" node -e '
+              const { chromium } = require("playwright");
+              (async () => {
+                const executablePath = chromium.executablePath();
+                console.log("QA Chromium:", executablePath);
+                const browser = await chromium.launch({ executablePath, chromiumSandbox: true, timeout: 15000 });
+                try {
+                  const page = await browser.newPage();
+                  await page.goto("about:blank");
+                } finally { await browser.close(); }
+              })().catch(e => { console.error(e.message); process.exitCode = 1; });'
+          }
+          log=$(mktemp "$RUNNER_TEMP/chromium-probe.XXXXXXXX")
+          if ! probe >"$log" 2>&1; then
+            cat "$log"
+            # Only the pinned Chrome for Testing executable on this ephemeral runner.
+            test "$(cat /proc/sys/kernel/apparmor_restrict_unprivileged_userns)" = 1
+            grep -Eiq 'No usable sandbox|Failed to move to new namespace|apparmor.*userns|user namespaces.*disabled' "$log"
+            chrome=$(bash "$qa" node -p 'require("playwright").chromium.executablePath()')
+            test "$chrome" = /home/runner/.cache/ms-playwright/chromium-1212/chrome-linux64/chrome
+            test "$(realpath "$chrome")" = "$chrome"
+            printf '%s\n' 'abi <abi/4.0>,' \
+              "profile releasepilot-chromium-ci $chrome flags=(unconfined) {" \
+              '  userns,' '}' | sudo -n /usr/sbin/apparmor_parser -a
+            echo "Retrying with a path-specific userns profile on the disposable VM"
+            probe
+          else
+            cat "$log"
+          fi
+      - name: Probe the actual MCP path before the full suite
+        run: |
+          bash "$RUNNER_TEMP/qa.sh" .venv/bin/python - <<'PY'
+          from tests.test_engine_browser import _browser_problem
+          problem = _browser_problem()
+          if problem:
+              raise SystemExit(problem)
+          PY
       - name: Tests and coverage with a browser required
         env:
           RP_REQUIRE_BROWSER: "1"
