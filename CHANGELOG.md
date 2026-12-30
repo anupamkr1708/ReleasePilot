@@ -6,8 +6,11 @@ All notable changes to this project are documented here.
 
 ### Added
 - Configuration-driven engine (`releasepilot/engine/`, `releasepilot target`): target profiles and scenario contracts (schema version 1), REST and SQLite evidence, typed assertions and incidents, digest-bound approval, a reviewed-file remediation and independent recovery verification.
+- Opt-in local llama.cpp preflight, smoke test and read-only semantic selection pilot (`releasepilot/local/`). The development report records the first trained-model evaluation. Model weights and raw journals are excluded.
 - Synthetic inventory and billing targets, a quote-desk profile, a fault-matrix script and real-browser tests.
 - CI: formatting, lint, types, dependency audits, a browser job with a coverage floor.
+- CI: formatting and strict lint now cover planning, semantic and isolated-experiment code; strict typing covers the same except the frozen P3 scripts; their freezes and dry runs run offline.
+- README and architecture rewritten around authority, reconciliation and evidence provenance.
 
 ### Security
 - The engine pins browser and evidence traffic to checked addresses.

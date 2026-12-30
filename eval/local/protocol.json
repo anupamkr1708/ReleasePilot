@@ -1,0 +1,19 @@
+{
+  "schema": "rp.local.selection.v1",
+  "seed": 53201,
+  "eligible_rows": 14,
+  "control_rows": 22,
+  "attempts_per_row": 2,
+  "max_attempts": 28,
+  "max_requested_output_tokens": 5376,
+  "max_server_restarts": 3,
+  "warmup_tokens": 1,
+  "criteria": {
+    "supported_correct_min": 8,
+    "supported_margin_over_first_min": 3,
+    "justified_responses_min": 3,
+    "supported_order_flips_max": 2,
+    "deadline_misses_max": 0,
+    "control_mismatches_max": 0
+  }
+}

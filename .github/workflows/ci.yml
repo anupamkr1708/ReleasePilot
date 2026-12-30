@@ -18,6 +18,11 @@ env:
     tests/test_engine_authorization.py tests/test_engine_browser.py
     scripts/evaluate_p0.py scripts/evaluate_p1.py scripts/p1_oracle.py scripts/handoff.py
     tests/test_p0.py tests/test_p1*.py tests/test_p2*.py scripts/p2_*.py
+    releasepilot/planning releasepilot/semantic releasepilot/experiment
+    scripts/p3_*.py scripts/p31_*.py scripts/p311_*.py
+    tests/test_p3_*.py tests/test_p31_*.py tests/test_p311_*.py
+    releasepilot/local scripts/local_*.py tests/test_local_*.py
+    tests/local_support.py tests/fake_llama_server.py
 
 jobs:
   quality:
@@ -71,6 +76,15 @@ jobs:
 
       - name: Offline test suite
         run: uv run pytest -q
+
+      - name: Planning and semantic experiment freezes and dry runs
+        # Reads local files only: checks the frozen file sets and prints each plan.
+        # The controlled and evidence-ingestion paths need a browser and run in that job.
+        run: |
+          uv run python -m scripts.p3_evaluate --dry-run
+          uv run python -m scripts.p31_run --dry-run
+          uv run python -m scripts.p311_run --dry-run
+          uv run python -m scripts.local_selection plan
 
       - name: Shell script syntax
         run: for f in scripts/*.sh scripts/qa scripts/engine; do bash -n "$f"; done

@@ -1,54 +1,78 @@
 # ReleasePilot
 
-Evidence-driven release verification for web applications, with human-approved local recovery.
+Evidence-driven release verification for web applications, with human-approved actions and local recovery.
 
-ReleasePilot drives a real customer journey through a browser, then asserts the outcome against independent evidence: what the customer sees, what the HTTP layer returned, and what the database actually persisted. When the release is broken it diagnoses the incident from service state, health, logs and source, proposes one exact remediation, and waits for an operator decision before touching anything. After an approved fix it replays the original journey to verify recovery.
+ReleasePilot drives a customer journey through a real browser and then checks the outcome against
+independent evidence: what the page showed, what HTTP returned and what the database persisted. It is a
+**single-operator research workbench** for disposable, locally managed applications. It is not a
+production release gate, and it has not been evaluated on applications its author did not write.
 
-The repository ships a small quote-desk application as its target, so everything can be run end to end on one machine.
+## What works, what is experimental, what is pending
+
+| Area | Status |
+|---|---|
+| Quote-desk journey, assertions, incident diagnosis, approval-gated recovery | Implemented. Live WSL2 evidence exists for developer-authored scenarios (see below) |
+| `releasepilot target`: profile and contract driven verification | Implemented. Tested on synthetic inventory and billing fixtures |
+| Reviewed business planning (`releasepilot.planning`) | Implemented. Deterministic exact and typed-priority selection; optional language adviser behind the same checks |
+| Language-adviser experiments (P3.1, P3.1.1) | Harness only. Run with **controlled test doubles**; no hosted-provider runner exists |
+| Local-model selection pilot | Evaluated Qwen2.5-0.5B-Instruct on CPU. It selected 4/10 supported scenarios correctly, matching the first-position baseline. The read-only pilot did not meet its [progression criteria](docs/LOCAL-SELECTION.md). |
+| Production use, unseen applications, multi-user operation | Not supported and not evaluated |
 
 ## Why it exists
 
-A green HTTP status does not mean a correct release. In the bundled demo the member quote is displayed as INR 100 while INR 90 is persisted, and every request returns 200. ReleasePilot treats that as a functional regression: it compares the visible amount, the browser's POST status, the quote read back by ID, and the quote read back by the journey's own idempotency key against a versioned contract.
+A green HTTP status does not mean a correct release. In the bundled demo the member quote is **displayed**
+as INR 100 while INR 90 is **persisted**, and every request returns 200. ReleasePilot reports that as a
+functional regression because the visible amount, the POST status, the quote read back by ID and the quote
+read back by the journey's own request key are each compared with a versioned contract.
 
-## Highlights
-
-- **Deterministic assertions over model opinion.** An optional Gemini or Groq planner may choose among candidate controls; it never sees the expected amount, a verdict or the request key, and it cannot change what counts as a pass.
-- **Typed outcomes.** Remediation, readiness and verification are recorded separately, and recovery is derived from them (`succeeded`, `failed`, `verification_inconclusive`, `remediation_unconfirmed`, `recovered_unattributed`, `not_executed`, `rejected`). A verifier timeout is never reported as a failed fix.
-- **Approval-gated recovery.** A LangGraph interrupt with an SQLite checkpoint pauses the run. Approval is bound to the run and the exact action or diff, and at most one engine write is dispatched per run.
-- **Idempotent submissions.** Each journey mints a request key. After an uncertain click the runner reconciles read-only by key before doing anything else, so a retry cannot create a second quote.
-- **Narrow tool authority.** The planner can only inspect, select, click, finish or abstain on one fixed loopback route; navigation, JavaScript, shell and filesystem tools are absent from its Playwright MCP schemas. The DevOps FastMCP server exposes four fixed tools. GitHub issue publication is explicit and opt-in.
-- **Measured model value.** A paired agent-versus-baseline evaluation reports abstention, wrong-action and coverage rates, with a canary gate before any live model run.
+The second reason is uncertainty. If a write is sent and its reply is lost, nobody knows whether it
+happened. ReleasePilot records the intent before sending, never sends that write again on its own, and
+reconciles by reading. See [why](docs/ARCHITECTURE.md#why-an-unacknowledged-write-is-not-replayed).
 
 ## Architecture
 
 ```mermaid
-flowchart TD
-  A[Versioned goal and expected INR] --> B[QA explorer and tester]
-  B <-->|stdio MCP, one isolated Chromium page| C[Quote desk via Nginx]
-  C --> D[FastAPI and SQLite volume]
-  M[Optional Gemini or Groq action planner] <-->|bounded accessibility and typed choices| B
-  B --> E[Deterministic customer, HTTP, quote ID and INR assertions]
-  E --> F[Local JSON report and typed incident]
-  F -->|confirmed incident| G[Inspect FastMCP service state, health, logs and source]
-  G --> H[Diagnosis and exact proposal]
-  H --> I[LangGraph interrupt and SQLite checkpoint]
-  U[Human approve or reject CLI] --> J[SQLite decision bound to run and action]
-  J --> I
-  I -->|approved| K[Claim once and validate preconditions]
-  K -->|start existing backend| O[DevOps broker and native Docker]
-  K -->|apply reviewed diff| P[Local fixed-purpose patcher]
-  O --> V[Readiness and rerun original journey]
-  P --> V
-  V --> F2[Final report with original and verification results]
-  F2 -. verify command, appends evidence only .-> V
-  F -. intentional publication .-> GH[Official GitHub Issues MCP]
+flowchart LR
+  G[Goal and reviewed public choices] --> P[Planner: eligibility, exact, typed priority]
+  P -. unresolved choice only .-> M[Language adviser, untrusted]
+  M -. ranked alias, validated .-> P
+  P --> R{Operator reviews the exact proposal}
+  R -- reject --> X[Closed]
+  R -- approve --> E[Engine: single-use grant, one dispatch]
+  E --> A[Disposable application]
+  A --> V[Deterministic verdict from page, HTTP and storage]
 ```
 
-One supervisor graph owns the run. Explorer and tester actions share a single browser session, the reporter commits QA evidence before triage, and the run ID doubles as the LangGraph thread ID. Checkpoints and the action ledger live under `.rp/`; the application's data volume is separate.
+A model, where one is used, can only rank choices a reviewer already published. It cannot create a choice,
+set an amount, approve, navigate, run a command or decide a verdict. [Architecture](docs/ARCHITECTURE.md)
+shows the planning, authority, execution and reconciliation paths and what data crosses each boundary.
 
-## Quick start
+## Quick start (offline)
 
-Targets Ubuntu 22.04 on WSL2 with native Docker. For a fresh machine see [docs/SETUP.md](docs/SETUP.md).
+Needs Python 3.11 and [uv](https://docs.astral.sh/uv/) on Linux or WSL2. These commands use recorded
+fixtures and need no browser, Docker, model or API key.
+
+```bash
+uv sync --locked
+bash scripts/qa replay member bug
+.venv/bin/python -m releasepilot.planning demo
+```
+
+The replay reports `journey = functional_regression` (`assertion_regression`) and `approval: pending`. The
+top-level `dispatches: 0` means no repair has been sent; `submission.dispatches: 1` is the recorded journey's
+own quote submission. Use the run ID it prints to read and close the proposal:
+
+```bash
+bash scripts/qa show RUN --summary --text
+bash scripts/qa reject RUN
+```
+
+The planning demo selects a reservation by typed priority, asks a question when no preference is given and
+refuses an impossible quantity. A replay is scripted evidence, not a live test of your machine.
+
+## Full setup (real browser and Docker)
+
+Targets Ubuntu 22.04 on WSL2 with native Docker Engine; see [docs/SETUP.md](docs/SETUP.md).
 
 ```bash
 sudo apt-get update && sudo apt-get install -y python3-venv curl ca-certificates unzip
@@ -57,23 +81,18 @@ bash scripts/engine up
 bash scripts/qa run standard
 ```
 
-`scripts/setup.sh` creates the Python 3.11 environment from `uv.lock`, installs Chromium and runs the offline test suite. A passing run against the bundled target reports `journey = pass` with INR 100 on screen and in SQLite, and prints the path of its JSON report.
-
-The pricing and recovery demos also need the DevOps broker in a second terminal; follow [docs/DEMO.md](docs/DEMO.md). To try the workflow without Docker or a browser:
-
-```bash
-.venv/bin/releasepilot replay member bug
-```
+A passing run reports `journey = pass` with INR 100 on screen and in SQLite, and prints the path of its JSON
+report. The pricing and recovery demos also need the DevOps broker in a second terminal; follow
+[docs/DEMO.md](docs/DEMO.md).
 
 ## Verify your own application
 
-`releasepilot target` takes everything application-specific from a versioned target profile and
-scenario contracts. It needs no model or API key. An application must expose uniquely named
-controls and a way to look up each run's record; anything else returns `inconclusive`.
-See [onboarding](docs/TARGET_ONBOARDING.md) and [architecture](docs/ARCHITECTURE.md).
+`releasepilot target` takes everything application-specific from a versioned profile and scenario contracts.
+It uses no model. The application must expose uniquely named controls and a way to look up each run's record;
+otherwise the result is `inconclusive`. Start with the [operator guide](docs/TARGET_ONBOARDING.md). Read the
+private diff with `releasepilot target review RUN` before approving anything.
 
-Use the [operator guide](docs/TARGET_ONBOARDING.md) for version 3 profiles and one-shot
-fixture grants. The following deterministic matrix uses local HTTP, SQLite and a browser double.
+This matrix uses local HTTP, SQLite and a browser double:
 
 ~~~bash
 umask 077
@@ -82,15 +101,34 @@ evidence=$(mktemp -d)
 .venv/bin/python -m scripts.evaluate_p1 check offline "$evidence/rows"
 ~~~
 
-Keep the entire evidence directory private. Only the minimized evaluation summaries are intended
-for review. Read the private diff with `releasepilot target review RUN` before approving.
-Reverification observes the original operation. A future trial runs on separate storage.
+Keep that evidence directory private. The [fault matrix](docs/evaluation/engine-fault-matrix.md) covers
+synthetic, author-written cases and is a regression check only.
 
-A process that can write the Docker socket is refused, as for the quote desk.
-The [fault matrix](docs/evaluation/engine-fault-matrix.md) covers synthetic, author-written
-cases only. It is a regression check, not a measure of accuracy on unseen applications.
+## Semantic selection: three arms
 
-## Evaluation
+| Arm | What chooses | Model |
+|---|---|---|
+| A | An exact ID, whole description or unique fact | None |
+| B | A, plus typed numeric priorities; otherwise asks | None |
+| C | B, plus an adviser only where several choices stay unresolved in prose | Controlled doubles so far; a local model is ready to be tried |
+
+P3.1 has 36 developer-written objectives in 34 groups, of which 14 reach an adviser. Its labels and fixtures
+are public in this repository, so it is a development set and not a blind test. P3.1.1 adds an isolated
+worker process and an independent completion oracle on a separate roster with 6 eligible rows. Neither has
+produced a model result. See [P3.1](docs/P31-SEMANTIC.md) and [P3.1.1](docs/P311-EXPERIMENT.md).
+
+The [local selection pilot](docs/LOCAL-SELECTION.md) runs arm C on the P3.1 rows with a 0.5B model on your own
+CPU, read only, after the [runtime checks](docs/LOCAL-RUNTIME.md).
+
+These read local files and print the plan without contacting a provider:
+
+```sh
+.venv/bin/python -m scripts.p31_run --dry-run
+.venv/bin/python -m scripts.p311_run --dry-run
+.venv/bin/python -m scripts.local_selection plan
+```
+
+## Evaluation of the quote desk
 
 ```bash
 bash scripts/qa eval --suite offline --mode both
@@ -98,42 +136,25 @@ bash scripts/qa eval --suite experiment-offline --mode all
 bash scripts/qa eval --suite experiment --mode both --plan
 ```
 
-The first runs the synthetic matrix with no keys. The second uses a scripted planner and only exercises the plumbing. The third prints the run count and the maximum provider attempts before any quota is spent. Live suites run against a seeded target and refuse to use a hosted model without a passing canary for the current build. Results are written to `.rp/` and rendered with `bash scripts/qa eval-show PATH`. See [docs/EXPERIMENT.md](docs/EXPERIMENT.md) for the case design, the freeze and its limits.
+The quote-desk workflow has its own optional Gemini or Groq control chooser and opt-in GitHub issue
+publication. `releasepilot target` uses neither, and the chooser is unrelated to the business planner above.
 
-## Evidence and status
+The first runs the synthetic matrix without keys. The second uses a scripted planner and only tests the
+plumbing. The third prints the run count and maximum provider attempts before any quota is spent. Live suites
+need a seeded target and a passing canary. Render a saved result with `bash scripts/qa eval-show PATH`.
 
-- `docs/wsl-evidence/` holds unmodified artifacts from a live WSL2 run of release 1.0: a clean journey, the member-price regression with an approved correction and passing rerun, a rejected service start, and an approved service start. A hosted benchmark in the same folder matched 4/4 seeded classifications after a receipt-budget fix (3/4 before).
-- Release 1.2 changes (hosted action boundary, verification modes, acceptance scripts, evaluation metrics) were covered by an offline suite of 281 tests and the offline evaluation matrix. Its live WSL results (eight developer-authored cases, three modes, three repetitions) are historical and listed in [docs/VERIFICATION.md](docs/VERIFICATION.md); they are not evidence about unseen applications.
-- Release 1.3 adds consistent SQLite backups, verification eligibility checks, offline report comparison and improved measurement reporting. Live WSL2 acceptance on 14 December 2026 verified browser regression detection, human-approved remediation and Docker recovery. See [verification evidence](docs/VERIFICATION.md).
-- Offline and replay results use scripted or mocked providers. They demonstrate expected outcomes, including deliberate failures; they are not hosted-model accuracy figures.
+## Evidence
 
-## Repository layout
+Each row says what kind of evidence it is. Offline, replay and controlled results are not model accuracy.
 
-| Path | Contents |
+| Kind | Evidence |
 |---|---|
-| `releasepilot/` | CLI, accessibility parser, browser policy and runner, action contract, workflow graph, approvals ledger, DevOps broker, patcher, publisher, evaluator |
-| `target-app/` | FastAPI and SQLite backend, accessible frontend, Nginx proxy |
-| `config/`, `fixtures/`, `eval/` | Scenario contracts, observations, evaluation matrices and freeze |
-| `scripts/` | Setup, privilege-separated launchers, acceptance and backup tooling, diagnostics |
-| `tests/` | Offline test suite, including real FastAPI, SQLite and Node frontend tests |
-| `docs/` | Setup, demo, experiment design, trust boundary, hosted action boundary, dependency provenance |
+| Continuous integration | Lint, types, dependency audits, offline tests, and a browser job with an 85% branch coverage floor. No credentials, model weights or provider calls |
+| Synthetic and controlled | [Engine fault matrix](docs/evaluation/engine-fault-matrix.md); planning and semantic harness tests |
+| Historical live, hosted model | Release 1.3, 14 December 2026, quote desk on WSL2 (table below) |
+| Historical live, earlier releases | [docs/wsl-evidence/](docs/wsl-evidence/) and [docs/VERIFICATION.md](docs/VERIFICATION.md) |
 
-## Documentation
-
-[Setup](docs/SETUP.md) · [Demo and troubleshooting](docs/DEMO.md) · [Experiment design](docs/EXPERIMENT.md) · [Trust boundary](docs/TRUST_BOUNDARY.md) · [Hosted action boundary](docs/HOSTED_BOUNDARY.md) · [Dependency sources](docs/SOURCES.md) · [Changelog](CHANGELOG.md) · [Architecture](docs/ARCHITECTURE.md) · [Target onboarding](docs/TARGET_ONBOARDING.md) · [Engineering audit](docs/ENGINEERING_AUDIT.md) · [Implementation report](docs/IMPLEMENTATION_REPORT.md)
-
-## Security model
-
-ReleasePilot is a single-operator local workbench. The native Docker socket grants host-equivalent control, so the QA launcher drops engine group access and the broker is loopback-only. Read [docs/TRUST_BOUNDARY.md](docs/TRUST_BOUNDARY.md) before pointing it at anything other than the bundled target; a staging integration would need a reviewed target profile, origin policy, scenario contracts and an authority review.
-
-## License
-
-MIT. See [LICENSE](LICENSE).
-
-### Live evaluation
-
-Eight developer-authored browser scenarios were evaluated using
-three execution strategies on WSL2 with a 4 GB memory limit.
+Release 1.3, one repetition of eight developer-authored quote-desk scenarios:
 
 | Metric | Baseline | Agent | Assisted |
 |---|---:|---:|---:|
@@ -142,23 +163,43 @@ three execution strategies on WSL2 with a 4 GB memory limit.
 | Provider attempts | 0 | 16 | 2 |
 | Reported tokens | 0 | 6,579 | 878 |
 | Median elapsed time | 5.101 s | 6.630 s | 5.070 s |
-| Total elapsed time | 37.395 s | 51.895 s | 41.275 s |
 
-Assisted execution reduced provider attempts by 87.5% and
-reported token usage by 86.7% relative to the fully agent-driven
-mode while matching the same eight expected outcomes.
+One scenario (X6, an ambiguous control) accounts for the baseline miss and one (X8) required abstention.
+Eight known scenarios run once do not establish accuracy on unseen applications. This table measures the
+quote-desk control chooser, not the business planner.
 
-The agent resolved an ambiguous control in X6 and correctly
-abstained in X8. All three modes recorded zero wrong-customer
-actions, wrong business actions and false application incidents
-in this live evaluation.
+## Repository layout
 
-These results cover one repetition of eight known scenarios.
-They do not establish general accuracy on unseen applications.
+| Path | Contents |
+|---|---|
+| `releasepilot/` | CLI and quote-desk workflow |
+| `releasepilot/engine/` | Profile-driven verification, permissions, dispatch journal, reconciliation |
+| `releasepilot/planning/` | Reviewed catalogs, planner graph, operator review |
+| `releasepilot/semantic/`, `releasepilot/experiment/` | Provider accounting and isolated experiment machinery |
+| `releasepilot/local/` | Opt-in local llama.cpp runtime, pilot runner and scoring |
+| `target-app/`, `targets/` | Disposable applications under test |
+| `config/`, `fixtures/`, `eval/` | Contracts, recorded observations, frozen manifests |
+| `scripts/`, `tests/`, `docs/` | Operator tools, test suite, documentation |
 
-See [verification methodology](docs/VERIFICATION.md) and
-[experiment design](docs/EXPERIMENT.md).
+Many files are hashed by evaluation freezes. Changing one invalidates the matching historical comparison, so
+new experiments go in new paths.
 
-## Operational review
+## Documentation
 
-See [P2 operator notes](docs/p2-operations.md) for report consistency, retention, active budgets, private recovery and independent evaluation.
+[Setup](docs/SETUP.md) · [Demo and troubleshooting](docs/DEMO.md) · [Architecture](docs/ARCHITECTURE.md) ·
+[Trust boundary](docs/TRUST_BOUNDARY.md) · [Hosted action boundary](docs/HOSTED_BOUNDARY.md) ·
+[Target onboarding](docs/TARGET_ONBOARDING.md) · [Operator notes](docs/p2-operations.md) ·
+[Planning](docs/P3-PLANNING.md) · [Local runtime](docs/LOCAL-RUNTIME.md) · [Local pilot](docs/LOCAL-SELECTION.md) · [Experiment design](docs/EXPERIMENT.md) ·
+[Engineering audit](docs/ENGINEERING_AUDIT.md) · [Implementation report](docs/IMPLEMENTATION_REPORT.md) ·
+[Dependency sources](docs/SOURCES.md) · [Changelog](CHANGELOG.md)
+
+## Security model
+
+One trusted operator on one machine. The native Docker socket grants host-equivalent control, so the QA
+launcher drops engine group access and the broker listens on loopback only; a process that can write that
+socket is refused. Anyone who can write the state directory can forge an approval. Read
+[docs/TRUST_BOUNDARY.md](docs/TRUST_BOUNDARY.md) before pointing this at anything but the bundled targets.
+
+## License
+
+MIT. See [LICENSE](LICENSE).
